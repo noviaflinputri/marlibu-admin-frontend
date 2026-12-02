@@ -11,7 +11,7 @@ export interface BookingItem {
   rute: string;
   tanggalBerangkat: string;
   status:
-    | 'Dikonfirmasi'
+    | 'Disetujui'
     | 'Menunggu'
     | 'Dalam Perjalanan'
     | 'Selesai'
@@ -28,6 +28,7 @@ interface BookingApi {
   passenger_count: number;
   total_amount: number | string;
   booking_status: string;
+  payment_status?: string | null;
   customer_name: string | null;
   origin_city: string | null;
   destination_city: string | null;
@@ -39,22 +40,41 @@ const API_URL = (
 ).replace(/\/$/, '');
 
 const mapBookingStatus = (
-  status: string
+  status?: string | null,
+  paymentStatus?: string | null
 ): BookingItem['status'] => {
-  switch (status.toLowerCase()) {
+  const pay = String(paymentStatus || '').trim().toLowerCase();
+  if (pay === 'verified' || pay === 'disetujui' || pay === 'approved' || pay === 'paid' || pay === 'lunas') {
+    return 'Disetujui';
+  }
+
+  switch (String(status || '').trim().toLowerCase()) {
+    case 'verified':
+    case 'disetujui':
+    case 'approved':
     case 'confirmed':
-      return 'Dikonfirmasi';
+      return 'Disetujui';
 
     case 'pending':
+    case 'menunggu':
       return 'Menunggu';
 
+    case 'on_trip':
+    case 'in_progress':
+    case 'dalam perjalanan':
+      return 'Dalam Perjalanan';
+
     case 'cancelled':
+    case 'canceled':
+    case 'dibatalkan':
       return 'Dibatalkan';
 
     case 'completed':
+    case 'selesai':
       return 'Selesai';
 
     case 'refunded':
+    case 'dikembalikan':
       return 'Dikembalikan';
 
     default:
@@ -83,7 +103,7 @@ const mapBookingData = (
   tanggalBerangkat: booking.departure_datetime
     ? String(booking.departure_datetime).slice(0, 10)
     : '-',
-  status: mapBookingStatus(booking.booking_status),
+  status: mapBookingStatus(booking.booking_status, booking.payment_status),
   jumlahKursi: booking.passenger_count,
   totalHarga: formatRupiah(booking.total_amount),
 });
@@ -206,7 +226,7 @@ export default function BookingView() {
   // Warna Badge Status
   const getStatusBadge = (status: BookingItem['status']) => {
     switch (status) {
-      case 'Dikonfirmasi':
+      case 'Disetujui':
         return 'bg-emerald-100 text-emerald-700 border-emerald-200';
 
       case 'Menunggu':
@@ -278,7 +298,7 @@ export default function BookingView() {
             className="text-xs px-3.5 py-2 bg-white border border-[#A3A3A3] rounded-xl focus:outline-none text-gray-700 cursor-pointer"
           >
             <option value="Semua Status">Semua Status</option>
-            <option value="Dikonfirmasi">Dikonfirmasi</option>
+            <option value="Disetujui">Disetujui</option>
             <option value="Menunggu">Menunggu</option>
             <option value="Dalam Perjalanan">Dalam Perjalanan</option>
             <option value="Selesai">Selesai</option>

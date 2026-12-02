@@ -2,13 +2,37 @@
 
 import React, { useState, useEffect } from 'react';
 
+interface BankAccountItem {
+  id: string;
+  bankName: string;
+  accountNumber: string;
+  accountHolder: string;
+}
+
+interface PaymentSettingsData {
+  bankAccounts: BankAccountItem[];
+  qrisUrl: string;
+}
+
+const createEmptyAccount = (): BankAccountItem => ({
+  id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+  bankName: '',
+  accountNumber: '',
+  accountHolder: '',
+});
+
 export default function SettingsForm() {
   const [adminProfile, setAdminProfile] = useState({
-    id: 1, // ID baris pengaturan di database
+    id: 1,
     name: 'Admin Marlibu',
     email: 'admin@marlibu.com',
     phone: '081234567890',
     role: 'Administrator Utama',
+  });
+
+  const [paymentSettings, setPaymentSettings] = useState<PaymentSettingsData>({
+    bankAccounts: [createEmptyAccount()],
+    qrisUrl: '',
   });
 
   const [passwordForm, setPasswordForm] = useState({
@@ -22,6 +46,8 @@ export default function SettingsForm() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const [profileSaved, setProfileSaved] = useState(false);
+  const [paymentSaved, setPaymentSaved] = useState(false);
+  const [paymentError, setPaymentError] = useState('');
   const [passwordSaved, setPasswordSaved] = useState(false);
   const [passwordError, setPasswordError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -31,12 +57,54 @@ export default function SettingsForm() {
       .then((res) => res.json())
       .then((response) => {
         if (response.success && response.data) {
+          const d = response.data;
           setAdminProfile({
-            id: response.data.id || 1,
-            name: response.data.company_name || 'Admin Marlibu',
-            email: response.data.email || 'admin@marlibu.com',
-            phone: response.data.phone || '081234567890',
+            id: d.id || 1,
+            name: d.company_name || 'Admin Marlibu',
+            email: d.email || 'admin@marlibu.com',
+            phone: d.phone || '081234567890',
             role: 'Administrator Utama',
+          });
+
+          let parsedAccounts: BankAccountItem[] = [];
+          if (Array.isArray(d.bank_accounts) && d.bank_accounts.length > 0) {
+            parsedAccounts = d.bank_accounts.map((item: any, idx: number) => ({
+              id: String(item.id ?? idx + 1),
+              bankName: String(item.bank_name ?? item.bankName ?? ''),
+              accountNumber: String(item.account_number ?? item.accountNumber ?? ''),
+              accountHolder: String(item.account_holder ?? item.accountHolder ?? ''),
+            }));
+          } else if (typeof d.bank_accounts === 'string' && d.bank_accounts.trim()) {
+            try {
+              const arr = JSON.parse(d.bank_accounts);
+              if (Array.isArray(arr) && arr.length > 0) {
+                parsedAccounts = arr.map((item: any, idx: number) => ({
+                  id: String(item.id ?? idx + 1),
+                  bankName: String(item.bank_name ?? item.bankName ?? ''),
+                  accountNumber: String(item.account_number ?? item.accountNumber ?? ''),
+                  accountHolder: String(item.account_holder ?? item.accountHolder ?? ''),
+                }));
+              }
+            } catch (_) {}
+          }
+
+          if (
+            parsedAccounts.length === 0 &&
+            (d.bank_name || d.account_number || d.account_holder)
+          ) {
+            parsedAccounts = [
+              {
+                id: '1',
+                bankName: String(d.bank_name ?? ''),
+                accountNumber: String(d.account_number ?? ''),
+                accountHolder: String(d.account_holder ?? ''),
+              },
+            ];
+          }
+
+          setPaymentSettings({
+            bankAccounts: parsedAccounts.length > 0 ? parsedAccounts : [createEmptyAccount()],
+            qrisUrl: d.qris_url || '',
           });
         }
         setLoading(false);
@@ -57,22 +125,50 @@ export default function SettingsForm() {
 
   const isPasswordValid = passwordRequirements.every((req) => req.valid);
 
+  const buildPaymentPayload = (accounts: BankAccountItem[]) => {
+    const cleaned = accounts.map((acc) => ({
+      bank_name: acc.bankName.trim(),
+      account_number: acc.accountNumber.trim(),
+      account_holder: acc.accountHolder.trim(),
+    }));
+    const primary = cleaned[0] || { bank_name: '', account_number: '', account_holder: '' };
+
+    return {
+      bank_name: primary.bank_name,
+      account_number: primary.account_number,
+      account_holder: primary.account_holder,
+      bank_accounts: cleaned,
+      qris_url: paymentSettings.qrisUrl.trim(),
+    };
+  };
+
+  const saveSettingsPayload = async (extraPayload: Record<string, unknown>) => {
+    const response = await fetch(`http://localhost:5001/api/settings/${adminProfile.id}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        company_name: adminProfile.name,
+        email: adminProfile.email,
+        phone: adminProfile.phone,
+        ...buildPaymentPayload(paymentSettings.bankAccounts),
+        ...extraPayload,
+      }),
+    });
+
+    return await response.json();
+  };
+
   const handleProfileSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const response = await fetch(`http://localhost:5001/api/settings/${adminProfile.id}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          company_name: adminProfile.name,
-          email: adminProfile.email,
-          phone: adminProfile.phone,
-        }),
+      const result = await saveSettingsPayload({
+        company_name: adminProfile.name,
+        email: adminProfile.email,
+        phone: adminProfile.phone,
       });
 
-      const result = await response.json();
       if (result.success) {
         setProfileSaved(true);
         setTimeout(() => setProfileSaved(false), 3000);
@@ -82,6 +178,76 @@ export default function SettingsForm() {
     } catch (error) {
       console.error('Error saat menyimpan profil:', error);
       alert('Terjadi kesalahan koneksi ke server backend.');
+    }
+  };
+
+  const handleAddAccount = () => {
+    setPaymentSettings((prev) => ({
+      ...prev,
+      bankAccounts: [...prev.bankAccounts, createEmptyAccount()],
+    }));
+  };
+
+  const handleRemoveAccount = (id: string) => {
+    setPaymentSettings((prev) => {
+      const filtered = prev.bankAccounts.filter((item) => item.id !== id);
+      return {
+        ...prev,
+        bankAccounts: filtered.length > 0 ? filtered : [createEmptyAccount()],
+      };
+    });
+  };
+
+  const handleAccountChange = (
+    id: string,
+    field: keyof Omit<BankAccountItem, 'id'>,
+    value: string
+  ) => {
+    setPaymentSettings((prev) => ({
+      ...prev,
+      bankAccounts: prev.bankAccounts.map((item) =>
+        item.id === id ? { ...item, [field]: value } : item
+      ),
+    }));
+  };
+
+  const handleQrisFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setPaymentError('');
+
+    if (file.size > 2 * 1024 * 1024) {
+      setPaymentError('Ukuran gambar QRIS maksimal 2 MB.');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setPaymentSettings((prev) => ({ ...prev, qrisUrl: reader.result as string }));
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handlePaymentSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPaymentError('');
+
+    try {
+      const result = await saveSettingsPayload(
+        buildPaymentPayload(paymentSettings.bankAccounts)
+      );
+
+      if (result.success) {
+        setPaymentSaved(true);
+        setTimeout(() => setPaymentSaved(false), 3000);
+      } else {
+        setPaymentError(result.message || 'Gagal menyimpan pengaturan rekening & QRIS.');
+      }
+    } catch (error) {
+      console.error('Error saat menyimpan rekening & QRIS:', error);
+      setPaymentError('Terjadi kesalahan koneksi ke server backend.');
     }
   };
 
@@ -144,13 +310,12 @@ export default function SettingsForm() {
       <div>
         <h1 className="text-xl sm:text-2xl font-bold text-[#0A64BC] tracking-tight">Pengaturan Akun & Sistem</h1>
         <p className="text-xs text-gray-500 mt-1">
-          Kelola profil pengelola dan keamanan kata sandi admin Marlibu Tour & Travel. {loading && '(Memuat data...)'}
+          Kelola profil pengelola, rekening pembayaran, QRIS, dan keamanan kata sandi admin Marlibu Tour & Travel. {loading && '(Memuat data...)'}
         </p>
       </div>
 
       {/* Grid seimbang dengan items-stretch */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
-        
         {/* Kolom Kiri: Profil Admin */}
         <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-xs flex flex-col justify-between">
           <div>
@@ -356,7 +521,143 @@ export default function SettingsForm() {
             </button>
           </div>
         </div>
+      </div>
 
+      {/* Bagian Bawah: Pengaturan Rekening & QRIS Pembayaran */}
+      <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-xs">
+        <div className="flex items-center justify-between border-b border-gray-100 pb-3 mb-4">
+          <h2 className="text-sm font-bold text-gray-800">Rekening & QRIS Pembayaran</h2>
+          {paymentSaved && (
+            <span className="text-[11px] font-medium text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-100">
+              ✓ Rekening & QRIS tersimpan di database
+            </span>
+          )}
+        </div>
+
+        {paymentError && (
+          <div className="text-[11px] text-rose-600 bg-rose-50 p-2.5 rounded-xl border border-rose-100 mb-3">
+            ⚠️ {paymentError}
+          </div>
+        )}
+
+        <form onSubmit={handlePaymentSubmit} className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs">
+          {/* Kiri: Daftar Rekening Bank */}
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-gray-700">Daftar Rekening Bank</span>
+              <button
+                type="button"
+                onClick={handleAddAccount}
+                className="px-3 py-1.5 rounded-xl bg-blue-50 text-[#0A64BC] hover:bg-blue-100 font-semibold transition cursor-pointer"
+              >
+                + Tambah Rekening
+              </button>
+            </div>
+
+            {paymentSettings.bankAccounts.map((acc, index) => (
+              <div
+                key={acc.id}
+                className="p-4 rounded-xl border border-gray-200 bg-gray-50/50 space-y-3"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-gray-700">
+                    {paymentSettings.bankAccounts.length > 1
+                      ? `Rekening ${index + 1}`
+                      : 'Data Rekening'}
+                  </span>
+                  {paymentSettings.bankAccounts.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveAccount(acc.id)}
+                      className="text-[11px] font-medium text-rose-600 hover:underline cursor-pointer"
+                    >
+                      Hapus
+                    </button>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-gray-700 font-medium mb-1">Nama Bank</label>
+                  <input
+                    type="text"
+                    placeholder="Contoh: BRI / BCA / Mandiri"
+                    value={acc.bankName}
+                    onChange={(e) => handleAccountChange(acc.id, 'bankName', e.target.value)}
+                    className="w-full px-3.5 py-2 bg-white border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-[#0A64BC] text-gray-700 transition"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-gray-700 font-medium mb-1">Nomor Rekening</label>
+                  <input
+                    type="text"
+                    placeholder="Contoh: 1234567890"
+                    value={acc.accountNumber}
+                    onChange={(e) => handleAccountChange(acc.id, 'accountNumber', e.target.value)}
+                    className="w-full px-3.5 py-2 bg-white border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-[#0A64BC] text-gray-700 transition"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-gray-700 font-medium mb-1">Atas Nama Rekening</label>
+                  <input
+                    type="text"
+                    placeholder="Contoh: PT Marlibu Tour & Travel"
+                    value={acc.accountHolder}
+                    onChange={(e) => handleAccountChange(acc.id, 'accountHolder', e.target.value)}
+                    className="w-full px-3.5 py-2 bg-white border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-[#0A64BC] text-gray-700 transition"
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Kanan: Upload & Preview Gambar QRIS */}
+          <div className="space-y-3.5">
+            <div>
+              <label className="block text-gray-700 font-medium mb-1">Upload Gambar QRIS (PNG/JPG/WEBP)</label>
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={handleQrisFileChange}
+                className="block w-full text-xs text-gray-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-[#0A64BC] hover:file:bg-blue-100 cursor-pointer"
+              />
+            </div>
+
+            <div className="flex items-center gap-4">
+              {paymentSettings.qrisUrl ? (
+                <img
+                  src={paymentSettings.qrisUrl}
+                  alt="Preview QRIS Pembayaran"
+                  className="w-36 h-36 object-contain bg-white border border-gray-200 rounded-xl p-2"
+                />
+              ) : (
+                <div className="w-36 h-36 flex items-center justify-center text-center text-[11px] text-gray-400 bg-gray-50 border border-dashed border-gray-200 rounded-xl p-3">
+                  Belum ada gambar QRIS diunggah
+                </div>
+              )}
+
+              {paymentSettings.qrisUrl && (
+                <button
+                  type="button"
+                  onClick={() => setPaymentSettings({ ...paymentSettings, qrisUrl: '' })}
+                  className="px-3 py-1.5 text-[11px] font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-xl transition cursor-pointer"
+                >
+                  Hapus QRIS
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="lg:col-span-2 pt-2">
+            <button
+              type="submit"
+              className="px-4 py-2 bg-[#0A64BC] text-white font-semibold rounded-xl hover:bg-blue-700 transition shadow-xs cursor-pointer text-xs"
+            >
+              Simpan Rekening & QRIS
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );
