@@ -60,6 +60,63 @@ const formatDateTime = (val: string) => {
   return { tanggal: datePart.slice(0, 10), jam: timePart.slice(0, 5) };
 };
 
+const resolveUnitCapacity = (vehicleName: string, rawCapacity?: number, fallbackQuota?: number): number => {
+  const cap = Number(rawCapacity || 0);
+  if (cap > 0) return cap;
+  if (/hiace/i.test(vehicleName || '')) return 11;
+  const q = Number(fallbackQuota || 0);
+  return q > 0 ? q : 11;
+};
+
+const normalizeDateTimeMinuteKey = (rawVal: unknown): string => {
+  const str = String(rawVal || '').trim();
+  if (!str) return '';
+  const cleaned = str.replace('T', ' ').replace('Z', '');
+  const parts = cleaned.split(/\s+/);
+  const datePart = (parts[0] || '').slice(0, 10);
+  const timeRaw = parts[1] || '';
+  const hm = timeRaw.split(':');
+  const timePart = hm.length >= 2 ? `${hm[0].padStart(2, '0')}:${hm[1].slice(0, 2)}` : '';
+  return datePart && timePart ? `${datePart} ${timePart}` : datePart;
+};
+
+const extractSeatNumbersFromBookingNode = (node: unknown, out: Set<string>) => {
+  if (!node) return;
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      extractSeatNumbersFromBookingNode(item, out);
+    }
+    return;
+  }
+  if (typeof node === 'number') {
+    if (node > 0) out.add(String(Math.round(node)));
+    return;
+  }
+  if (typeof node === 'string') {
+    const matches = node.match(/\d+/g);
+    if (matches) {
+      for (const m of matches) {
+        const num = Number(m);
+        if (num > 0) out.add(String(num));
+      }
+    }
+    return;
+  }
+  if (typeof node === 'object') {
+    const rec = node as Record<string, unknown>;
+    for (const k of ['booked_seats', 'occupied_seats', 'seats', 'seat_numbers', 'selected_seats', 'kursi']) {
+      if (k in rec && rec[k] !== undefined && rec[k] !== null) {
+        extractSeatNumbersFromBookingNode(rec[k], out);
+      }
+    }
+    for (const k of ['seat_number', 'seat', 'nomor_kursi', 'no_kursi']) {
+      if (k in rec && rec[k] !== undefined && rec[k] !== null) {
+        extractSeatNumbersFromBookingNode(rec[k], out);
+      }
+    }
+  }
+};
+
 const getStatusLabel = (st: ScheduleStatus) =>
   ({
     scheduled: 'Dijadwalkan',
@@ -136,6 +193,87 @@ export default function ScheduleTable() {
     return json;
   };
 
+  const fetchBookedSeatsBySchedule = useCallback(async (sData: any[], tData: TransportOption[]) => {
+    const bookedMap = new Map<number, number>();
+    let bookingsList: any[] | null = null;
+
+    try {
+      const bRes = await apiRequest<any[]>('/bookings');
+      if (Array.isArray(bRes.data)) {
+        bookingsList = bRes.data;
+      } else if (Array.isArray(bRes.data?.bookings)) {
+        bookingsList = bRes.data.bookings;
+      }
+    } catch (_) {
+      bookingsList = null;
+    }
+
+    for (const item of sData) {
+      const scheduleId = Number(item.id);
+      const transport = tData.find((t) => t.id === Number(item.transport_id));
+      const unitName = String(item.vehicle_name || transport?.vehicle_name || '').trim().toLowerCase();
+      const transportId = Number(item.transport_id);
+      const scheduleDtKey = normalizeDateTimeMinuteKey(item.departure_datetime);
+
+      const seatsSet = new Set<string>();
+
+      if (bookingsList) {
+        for (const bk of bookingsList) {
+          const st = String(bk?.booking_status || bk?.payment_status || bk?.status || '').toLowerCase();
+          if (['cancelled', 'canceled', 'rejected', 'ditolak', 'dibatalkan', 'refunded'].includes(st)) {
+            continue;
+          }
+
+          const bkScheduleId = Number(bk?.schedule_id || bk?.schedule?.id || 0);
+          const bkTransportId = Number(bk?.transport_id || bk?.vehicle_id || bk?.schedule?.transport_id || 0);
+          const bkUnitName = String(bk?.vehicle_name || bk?.armada || bk?.schedule?.vehicle_name || '')
+            .trim()
+            .toLowerCase();
+          const bkDtKey = normalizeDateTimeMinuteKey(
+            bk?.departure_datetime || bk?.schedule?.departure_datetime || bk?.tanggal_berangkat
+          );
+
+          const sameSchedule = bkScheduleId > 0 && bkScheduleId === scheduleId;
+          const sameUnit =
+            (transportId > 0 && bkTransportId > 0 && transportId === bkTransportId) ||
+            (unitName && bkUnitName && unitName === bkUnitName);
+          const sameDateTime = Boolean(scheduleDtKey && bkDtKey && scheduleDtKey === bkDtKey);
+
+          if (sameSchedule || (sameUnit && sameDateTime)) {
+            extractSeatNumbersFromBookingNode(bk, seatsSet);
+            if (seatsSet.size === 0) {
+              const pax = Number(bk?.passenger_count || bk?.jumlah_penumpang || bk?.quantity || 0);
+              if (pax > 0) {
+                for (let i = 1; i <= pax; i++) seatsSet.add(`pax-${seatsSet.size + i}`);
+              }
+            }
+          }
+        }
+      }
+
+      if (seatsSet.size === 0 && scheduleId > 0) {
+        try {
+          const seatRes = await fetch(`${API_URL}/schedules/${scheduleId}/seats`, {
+            headers: { Accept: 'application/json' },
+          });
+          if (seatRes.ok) {
+            const seatJson = await seatRes.json();
+            const payload = seatJson?.data ?? seatJson;
+            extractSeatNumbersFromBookingNode(payload, seatsSet);
+          }
+        } catch (_) {}
+      }
+
+      const backendBooked = Number(
+        item.booked_seats_count ?? item.booked_count ?? item.occupied_seats_count ?? item.kuota_terisi ?? 0
+      );
+      const finalTerisi = seatsSet.size > 0 ? seatsSet.size : backendBooked > 0 ? backendBooked : 0;
+      bookedMap.set(scheduleId, finalTerisi);
+    }
+
+    return bookedMap;
+  }, []);
+
   const fetchData = useCallback(async () => {
     try {
       setLoading(true);
@@ -152,11 +290,17 @@ export default function ScheduleTable() {
       setOptionsLoaded(true);
 
       const sData = Array.isArray(sRes.data) ? sRes.data : [];
+      const bookedMap = await fetchBookedSeatsBySchedule(sData, tData);
+
       setSchedules(
         sData.map((item: any) => {
           const dt = formatDateTime(item.departure_datetime);
           const route = rData.find((r: RouteOption) => r.id === Number(item.route_id));
           const transport = tData.find((t: TransportOption) => t.id === Number(item.transport_id));
+          const unitName = item.vehicle_name || transport?.vehicle_name || `Kendaraan #${item.transport_id}`;
+          const kuotaTotal = resolveUnitCapacity(unitName, transport?.capacity, Number(item.quota));
+          const kuotaTerisi = Math.min(kuotaTotal, bookedMap.get(Number(item.id)) ?? 0);
+
           return {
             id: Number(item.id),
             scheduleCode: item.schedule_code,
@@ -170,10 +314,10 @@ export default function ScheduleTable() {
                 : `Rute #${item.route_id}`,
             tanggalWaktu: dt.tanggal,
             jam: `${dt.jam} WIB`,
-            unitKendaraan: item.vehicle_name || transport?.vehicle_name || `Kendaraan #${item.transport_id}`,
+            unitKendaraan: unitName,
             hargaTiket: Number(item.price),
-            kuotaTerisi: 0,
-            kuotaTotal: Number(item.quota),
+            kuotaTerisi,
+            kuotaTotal,
             status: item.status,
           };
         })
@@ -183,7 +327,7 @@ export default function ScheduleTable() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [fetchBookedSeatsBySchedule]);
 
   useEffect(() => {
     fetchData();
@@ -194,13 +338,14 @@ export default function ScheduleTable() {
   const currentSchedules = schedules.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
   const resetForm = () => {
+    const firstTransport = transports[0];
     setFormData({
       routeId: routes[0] ? String(routes[0].id) : '',
       tanggal: new Date().toLocaleDateString('en-CA'),
       jam: '08:00',
-      transportId: transports[0] ? String(transports[0].id) : '',
+      transportId: firstTransport ? String(firstTransport.id) : '',
       hargaTiket: '150000',
-      kuota: transports[0] ? String(transports[0].capacity) : '',
+      kuota: firstTransport ? String(resolveUnitCapacity(firstTransport.vehicle_name, firstTransport.capacity)) : '11',
       status: 'scheduled',
     });
     setIsCustomRoute(false);
@@ -270,13 +415,19 @@ export default function ScheduleTable() {
         }
       }
 
+      const selectedTransport = transports.find((x) => x.id === Number(formData.transportId));
+      const resolvedQuota =
+        Number(formData.kuota) > 0
+          ? Number(formData.kuota)
+          : resolveUnitCapacity(selectedTransport?.vehicle_name || '', selectedTransport?.capacity);
+
       const payload = {
         schedule_code: editingItem?.scheduleCode || `SCH-${Date.now().toString().slice(-4)}`,
         route_id: finalRouteId,
         transport_id: Number(formData.transportId),
         departure_datetime: `${formData.tanggal} ${formData.jam}:00`,
         price: Number(formData.hargaTiket),
-        quota: Number(formData.kuota),
+        quota: resolvedQuota,
         status: formData.status,
       };
 
@@ -424,20 +575,23 @@ export default function ScheduleTable() {
                 setFormData((p) => ({
                   ...p,
                   transportId: e.target.value,
-                  kuota: t ? String(t.capacity) : p.kuota,
+                  kuota: t ? String(resolveUnitCapacity(t.vehicle_name, t.capacity)) : p.kuota,
                 }));
               }}
               required
               className="w-full px-3.5 py-2 bg-white border border-gray-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-[#0A64BC]"
             >
               <option value="">Pilih Kendaraan</option>
-              {transports.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.vehicle_name}{' '}
-                  {t.plate_number ? `(${t.plate_number})` : t.transport_code ? `(${t.transport_code})` : ''} — Kapasitas:{' '}
-                  {t.capacity} Kursi
-                </option>
-              ))}
+              {transports.map((t) => {
+                const cap = resolveUnitCapacity(t.vehicle_name, t.capacity);
+                return (
+                  <option key={t.id} value={t.id}>
+                    {t.vehicle_name}{' '}
+                    {t.plate_number ? `(${t.plate_number})` : t.transport_code ? `(${t.transport_code})` : ''} — Kapasitas:{' '}
+                    {cap} Kursi
+                  </option>
+                );
+              })}
             </select>
           </div>
 
