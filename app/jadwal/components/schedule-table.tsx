@@ -679,7 +679,7 @@ export default function ScheduleTable() {
     <div className="p-4 sm:p-6 md:p-8 space-y-6 w-full font-sans bg-white min-h-screen">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-[#0A64BC] tracking-tight">Jadwal & Rute Travel</h1>
+          <h1 className="text-xl sm:text-2xl font-bold text-[#0A64BC] tracking-tight">Schedules & Routes</h1>
           <p className="text-xs text-gray-500 mt-1">Kelola jam keberangkatan, rute, ketersediaan kursi, dan armada travel.</p>
         </div>
         <button
@@ -795,6 +795,7 @@ export default function ScheduleTable() {
               <span className="font-semibold text-gray-800">{Math.min(currentPage * itemsPerPage, schedules.length)}</span> dari{' '}
               <span className="font-semibold text-gray-800">{schedules.length}</span> data jadwal
             </div>
+
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
@@ -802,54 +803,61 @@ export default function ScheduleTable() {
                 disabled={currentPage === 1}
                 className="p-2 border border-gray-200 rounded-xl bg-white text-gray-600 hover:bg-gray-50 disabled:opacity-40 flex items-center gap-1 font-semibold cursor-pointer"
               >
-                <ChevronLeft className="w-4 h-4" /> Sebelumnya
+                <ChevronLeft className="w-4 h-4" />
+                Sebelumnya
               </button>
+
               <div className="px-3 py-1.5 font-bold text-gray-700 bg-gray-50 border border-gray-200 rounded-xl">
                 {currentPage} / {totalPages}
               </div>
+
               <button
                 type="button"
                 onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
                 disabled={currentPage === totalPages}
                 className="p-2 border border-gray-200 rounded-xl bg-white text-gray-600 hover:bg-gray-50 disabled:opacity-40 flex items-center gap-1 font-semibold cursor-pointer"
               >
-                Selanjutnya <ChevronRight className="w-4 h-4" />
+                Selanjutnya
+                <ChevronRight className="w-4 h-4" />
               </button>
             </div>
           </div>
         )}
       </div>
 
+      {/* Render Modal Tambah / Edit */}
       {isAdding && renderFormModal('Tambah Jadwal Baru')}
       {editingItem && renderFormModal(`Edit Jadwal (${editingItem.scheduleCode})`)}
 
-      {/* Modal Konfirmasi Hapus UI Modern */}
+      {/* Modal Konfirmasi Hapus */}
       {deleteModal.isOpen && (
         <div className="fixed inset-0 bg-black/40 backdrop-blur-xs flex items-center justify-center z-50 p-4">
           <div className="bg-white p-6 sm:p-8 rounded-3xl w-full max-w-sm text-center space-y-4 shadow-xl border border-gray-100">
             <div className="w-12 h-12 bg-red-50 rounded-full flex items-center justify-center mx-auto text-red-500">
               <AlertTriangle className="w-6 h-6" />
             </div>
-            <div className="space-y-1">
-              <h3 className="text-base font-bold text-gray-800">Hapus Jadwal Travel?</h3>
-              <p className="text-xs text-gray-500">
-                Apakah Anda yakin ingin menghapus jadwal <strong>"{deleteModal.id}"</strong> ({deleteModal.rute})? Tindakan ini tidak dapat dibatalkan.
-              </p>
-            </div>
+
+            <h3 className="text-base font-bold text-gray-800">Hapus Jadwal Perjalanan?</h3>
+
+            <p className="text-xs text-gray-500">
+              Apakah Anda yakin ingin menghapus jadwal rute <strong>&quot;{deleteModal.rute}&quot;</strong>?
+            </p>
+
             <div className="flex items-center justify-center gap-3 pt-2">
               <button
                 type="button"
                 disabled={saving}
                 onClick={() => setDeleteModal({ isOpen: false, id: null, rute: '' })}
-                className="w-full py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-full font-semibold text-xs cursor-pointer"
+                className="w-full py-2.5 border border-gray-200 text-gray-600 rounded-xl font-semibold cursor-pointer hover:bg-gray-50 disabled:opacity-50"
               >
                 Batal
               </button>
+
               <button
                 type="button"
                 disabled={saving}
                 onClick={confirmDelete}
-                className="w-full py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-full font-semibold text-xs shadow-xs cursor-pointer"
+                className="w-full py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl font-semibold cursor-pointer disabled:opacity-50"
               >
                 {saving ? 'Menghapus...' : 'Ya, Hapus'}
               </button>
@@ -858,24 +866,25 @@ export default function ScheduleTable() {
         </div>
       )}
 
-      {/* Modal Notifikasi Berhasil Modern UI (Pengganti alert localhost) */}
+      {/* Modal Notifikasi Sukses */}
       {successModal.isOpen && (
         <div className="fixed inset-0 bg-black/40 backdrop-blur-xs flex items-center justify-center z-50 p-4">
           <div className="bg-white p-6 sm:p-8 rounded-3xl w-full max-w-sm text-center space-y-4 shadow-xl border border-gray-100">
-            <div className="w-12 h-12 bg-emerald-50 rounded-full flex items-center justify-center mx-auto text-emerald-600">
+            <div className="w-12 h-12 bg-emerald-50 rounded-full flex items-center justify-center mx-auto text-emerald-500">
               <CheckCircle2 className="w-6 h-6" />
             </div>
-            <div className="space-y-1">
-              <h3 className="text-base font-bold text-gray-800">{successModal.title}</h3>
-              <p className="text-xs text-gray-500">{successModal.message}</p>
-            </div>
+
+            <h3 className="text-base font-bold text-gray-800">{successModal.title}</h3>
+
+            <p className="text-xs text-gray-500">{successModal.message}</p>
+
             <div className="pt-2">
               <button
                 type="button"
                 onClick={() => setSuccessModal({ isOpen: false, title: '', message: '' })}
-                className="w-full py-2.5 bg-[#0A64BC] hover:bg-[#08529B] text-white rounded-full font-semibold text-xs shadow-xs cursor-pointer transition"
+                className="w-full py-2.5 bg-[#0A64BC] hover:bg-[#08529B] text-white rounded-xl font-semibold cursor-pointer"
               >
-                Oke
+                OK
               </button>
             </div>
           </div>

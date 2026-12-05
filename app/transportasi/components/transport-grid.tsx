@@ -255,8 +255,6 @@ export default function TransportGrid() {
 
       const isEdit = Boolean(editingItem);
 
-      // Ambil nomor kode tertinggi agar tidak bentrok
-      // jika ada data sebelumnya yang sudah dihapus.
       const maxCodeNum = transports.reduce((max, t) => {
         const match = t.transport_code?.match(/(\d+)$/);
         const num = match ? parseInt(match[1], 10) : 0;
@@ -381,7 +379,7 @@ export default function TransportGrid() {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-[#0A64BC] tracking-tight">
-            Data Transportasi
+            Transportations
           </h1>
 
           <p className="text-xs text-gray-500 mt-1">
@@ -781,7 +779,7 @@ export default function TransportGrid() {
                           kapasitas: e.target.value,
                         })
                   }
-                  className="w-full px-3.5 py-2.5 pr-10 bg-white border border-gray-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-[#0A64BC] appearance-none cursor-pointer bg-[length:16px_16px] bg-[position:right_12px_center] bg-no-repeat bg-no-repeat bg-[url('data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%236b7280%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpolyline%20points%3D%226%209%2012%2015%2018%209%22%3E%3C%2Fpolyline%3E%3C%2Fsvg%3E')]"
+                  className="w-full px-3.5 py-2.5 pr-10 bg-white border border-gray-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-[#0A64BC] appearance-none cursor-pointer bg-[length:16px_16px] bg-[position:right_12px_center] bg-no-repeat bg-[url('data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%236b7280%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpolyline%20points%3D%226%209%2012%2015%2018%209%22%3E%3C%2Fpolyline%3E%3C%2Fsvg%3E')]"
                 >
                   {[
                     '6 Penumpang',
@@ -923,11 +921,12 @@ export default function TransportGrid() {
 
             <p className="text-xs text-gray-500">
               Apakah Anda yakin ingin menghapus armada dengan Plat{' '}
-              <strong>"{deleteModal.item.platNomor}"</strong>?
+              <strong>&quot;{deleteModal.item.platNomor}&quot;</strong>?
             </p>
 
             <div className="flex items-center justify-center gap-3 pt-2">
               <button
+                type="button"
                 disabled={saving}
                 onClick={() =>
                   setDeleteModal({
@@ -935,15 +934,16 @@ export default function TransportGrid() {
                     item: null,
                   })
                 }
-                className="w-full py-2.5 bg-gray-100 text-gray-700 rounded-xl font-semibold text-xs cursor-pointer"
+                className="w-full py-2.5 border border-gray-200 text-gray-600 rounded-xl font-semibold cursor-pointer hover:bg-gray-50 disabled:opacity-50"
               >
                 Batal
               </button>
 
               <button
+                type="button"
                 disabled={saving}
                 onClick={confirmDelete}
-                className="w-full py-2.5 bg-red-600 text-white rounded-xl font-semibold text-xs cursor-pointer"
+                className="w-full py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl font-semibold cursor-pointer disabled:opacity-50"
               >
                 {saving ? 'Menghapus...' : 'Ya, Hapus'}
               </button>
@@ -956,19 +956,17 @@ export default function TransportGrid() {
       {successModal.isOpen && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
           <div className="bg-white p-6 sm:p-8 rounded-3xl w-full max-w-sm text-center space-y-4 shadow-xl border border-gray-100">
-            <div className="w-12 h-12 bg-emerald-50 rounded-full flex items-center justify-center mx-auto text-emerald-600">
+            <div className="w-12 h-12 bg-emerald-50 rounded-full flex items-center justify-center mx-auto text-emerald-500">
               <CheckCircle2 className="w-6 h-6" />
             </div>
 
-            <div className="space-y-1">
-              <h3 className="text-base font-bold text-gray-800">
-                {successModal.title}
-              </h3>
+            <h3 className="text-base font-bold text-gray-800">
+              {successModal.title}
+            </h3>
 
-              <p className="text-xs text-gray-500">
-                {successModal.message}
-              </p>
-            </div>
+            <p className="text-xs text-gray-500">
+              {successModal.message}
+            </p>
 
             <div className="pt-2">
               <button
@@ -980,7 +978,7 @@ export default function TransportGrid() {
                     message: '',
                   })
                 }
-                className="w-full py-2.5 bg-[#0A64BC] hover:bg-[#08529B] text-white rounded-full font-semibold text-xs shadow-xs cursor-pointer transition"
+                className="w-full py-2.5 bg-[#0A64BC] hover:bg-[#08529B] text-white rounded-xl font-semibold cursor-pointer"
               >
                 Oke
               </button>

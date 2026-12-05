@@ -1,4 +1,3 @@
-
 'use client';
 
 import React, { useState, useEffect } from 'react';
@@ -30,7 +29,7 @@ import {
 
 const initialMenuGroups = [
   {
-    title: 'Utama',
+    title: 'Main',
     items: [
       {
         name: 'Dashboard',
@@ -40,70 +39,70 @@ const initialMenuGroups = [
     ],
   },
   {
-    title: 'Operasional',
+    title: 'Operations',
     items: [
       {
-        name: 'Booking Reguler',
-        href: '/booking',
-        icon: <Ticket className="w-5 h-5 shrink-0" />,
-      },
-      {
-        name: 'Private Trip',
-        href: '/private-trip',
-        icon: <MapPin className="w-5 h-5 shrink-0" />,
-      },
-      {
-        name: 'Booking Private Trip',
-        href: '/private-trip/bookings',
-        icon: <ClipboardList className="w-5 h-5 shrink-0" />,
-      },
-      {
-        name: 'Pelanggan',
+        name: 'Customers',
         href: '/pelanggan',
         icon: <Users className="w-5 h-5 shrink-0" />,
       },
       {
-        name: 'Jadwal & Rute',
+        name: 'Transportations',
+        href: '/transportasi',
+        icon: <Bus className="w-5 h-5 shrink-0" />,
+      },
+      {
+        name: 'Schedules & Routes',
         href: '/jadwal',
         icon: <Calendar className="w-5 h-5 shrink-0" />,
       },
       {
-        name: 'Transportasi',
-        href: '/transportasi',
-        icon: <Bus className="w-5 h-5 shrink-0" />,
+        name: 'Regular Bookings',
+        href: '/booking',
+        icon: <Ticket className="w-5 h-5 shrink-0" />,
+      },
+      {
+        name: 'Private Trips',
+        href: '/private-trip',
+        icon: <MapPin className="w-5 h-5 shrink-0" />,
+      },
+      {
+        name: 'Private Trip Bookings',
+        href: '/private-trip/bookings',
+        icon: <ClipboardList className="w-5 h-5 shrink-0" />,
       },
     ],
   },
   {
-    title: 'Keuangan & Analisis',
+    title: 'Finance & Reports',
     items: [
       {
-        name: 'Pembayaran',
+        name: 'Payments',
         href: '/pembayaran',
         icon: <CreditCard className="w-5 h-5 shrink-0" />,
       },
       {
-        name: 'Refund',
+        name: 'Refunds',
         href: '/refund',
         icon: <RefreshCcw className="w-5 h-5 shrink-0" />,
       },
       {
-        name: 'Promo',
+        name: 'Promotions',
         href: '/promo',
         icon: <Tag className="w-5 h-5 shrink-0" />,
       },
       {
-        name: 'Laporan',
+        name: 'Reports',
         href: '/laporan',
         icon: <BarChart3 className="w-5 h-5 shrink-0" />,
       },
     ],
   },
   {
-    title: 'Sistem',
+    title: 'System',
     items: [
       {
-        name: 'Pengaturan',
+        name: 'Settings',
         href: '/pengaturan',
         icon: <Settings className="w-5 h-5 shrink-0" />,
       },
@@ -133,10 +132,10 @@ export default function Sidebar({
   const [openGroups, setOpenGroups] = useState<{
     [key: string]: boolean;
   }>({
-    Utama: true,
-    Operasional: true,
-    'Keuangan & Analisis': true,
-    Sistem: true,
+    Main: true,
+    Operations: true,
+    'Finance & Reports': true,
+    System: true,
   });
 
   const toggleGroup = (title: string) => {
@@ -146,7 +145,7 @@ export default function Sidebar({
     }));
   };
 
-  // Membuka konfirmasi logout
+  // Open logout confirmation
   const handleLogoutClick = () => {
     setShowLogoutConfirm(true);
   };
@@ -156,19 +155,19 @@ export default function Sidebar({
     setShowLogoutConfirm(false);
   };
 
-  // Logout setelah konfirmasi
+  // Logout after confirmation
   const handleConfirmLogout = async () => {
     try {
       setIsLoggingOut(true);
       await signOut({ callbackUrl: '/login' });
     } catch (error) {
-      console.error('Gagal logout:', error);
+      console.error('Logout failed:', error);
       setIsLoggingOut(false);
       setShowLogoutConfirm(false);
     }
   };
 
-  // Menutup modal dengan tombol Escape
+  // Close modal with Escape key
   useEffect(() => {
     if (!showLogoutConfirm) return;
 
@@ -187,7 +186,7 @@ export default function Sidebar({
 
   return (
     <>
-      {/* OVERLAY MOBILE */}
+      {/* MOBILE OVERLAY */}
       {isMobileOpen && (
         <div
           onClick={onMobileClose}
@@ -206,17 +205,17 @@ export default function Sidebar({
             : 'w-20 p-3 items-center'
         }`}
       >
-        {/* TOMBOL TUTUP SIDEBAR MOBILE */}
+        {/* CLOSE SIDEBAR BUTTON (MOBILE) */}
         <button
           onClick={onMobileClose}
           type="button"
-          aria-label="Tutup Menu"
+          aria-label="Close Menu"
           className="lg:hidden absolute top-3.5 right-3 z-50 p-2 text-white hover:text-blue-200 cursor-pointer rounded-lg bg-black/10 hover:bg-black/20"
         >
           <X className="w-5 h-5" />
         </button>
 
-        {/* HEADER SIDEBAR */}
+        {/* SIDEBAR HEADER */}
         <div className="w-full shrink-0 pb-3 border-b border-white/20">
           <div
             className={`w-full flex items-center ${
@@ -254,7 +253,7 @@ export default function Sidebar({
                   <button
                     onClick={onToggle}
                     type="button"
-                    title="Tutup Sidebar"
+                    title="Collapse Sidebar"
                     className="text-white hover:text-blue-200 transition-all cursor-pointer p-1 shrink-0"
                   >
                     <PanelLeftClose className="w-5 h-5" />
@@ -267,7 +266,7 @@ export default function Sidebar({
                   <button
                     onClick={onToggle}
                     type="button"
-                    title="Buka Sidebar"
+                    title="Expand Sidebar"
                     className="text-blue-100 hover:text-white transition-all cursor-pointer p-0"
                   >
                     <PanelLeftOpen className="w-5 h-5" />
@@ -278,7 +277,7 @@ export default function Sidebar({
           </div>
         </div>
 
-        {/* NAVIGASI MENU */}
+        {/* NAVIGATION MENU */}
         <div
           className="w-full flex-1 overflow-y-auto py-3 pr-1.5
           [&::-webkit-scrollbar]:w-1.5
@@ -315,7 +314,6 @@ export default function Sidebar({
                   {(isGroupOpen || !showExpanded) && (
                     <div className="space-y-1">
                       {group.items.map((item) => {
-                        // Pengecekan menu aktif
                         const isActive =
                           pathname === item.href ||
                           (
@@ -362,7 +360,7 @@ export default function Sidebar({
           </nav>
         </div>
 
-        {/* PROFIL ADMIN DAN LOGOUT */}
+        {/* ADMIN PROFILE & LOGOUT */}
         <div className="w-full shrink-0 pt-3 border-t border-white/20 mt-auto">
           <div
             className={`bg-[#084C8D]/70 border border-white/20 rounded-2xl p-3.5 ${
@@ -413,7 +411,7 @@ export default function Sidebar({
         </div>
       </aside>
 
-      {/* MODAL KONFIRMASI LOGOUT */}
+      {/* LOGOUT CONFIRMATION MODAL */}
       {showLogoutConfirm && (
         <div
           className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
@@ -435,15 +433,14 @@ export default function Sidebar({
               id="logout-title"
               className="text-lg font-bold text-gray-900"
             >
-              Yakin ingin keluar?
+              Are you sure you want to log out?
             </h2>
 
             <p
               id="logout-desc"
               className="text-sm text-gray-500 mt-1.5"
             >
-              Anda akan keluar dari Admin Panel Marlibu Travel
-              dan harus login kembali untuk mengakses dashboard.
+              You will be signed out of the Marlibu Tour & Travel Admin Panel and will need to log in again to access the dashboard.
             </p>
 
             <div className="flex gap-3 mt-6">
@@ -453,7 +450,7 @@ export default function Sidebar({
                 disabled={isLoggingOut}
                 className="flex-1 py-2.5 rounded-xl text-sm font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                Batal
+                Cancel
               </button>
 
               <button
@@ -462,7 +459,7 @@ export default function Sidebar({
                 disabled={isLoggingOut}
                 className="flex-1 py-2.5 rounded-xl text-sm font-semibold text-white bg-red-600 hover:bg-red-700 transition cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed"
               >
-                {isLoggingOut ? 'Keluar...' : 'Ya, Keluar'}
+                {isLoggingOut ? 'Logging out...' : 'Yes, Log Out'}
               </button>
             </div>
           </div>

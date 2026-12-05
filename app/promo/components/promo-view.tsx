@@ -257,7 +257,6 @@ export default function PromoView() {
 
   return (
     <div className="p-4 sm:p-6 md:p-8 space-y-6 w-full font-sans bg-white min-h-screen">
-      {/* CSS Scrollbar Tetap Stabil (Lebar Tetap 5px, Hanya Opacity Warna yang Hilang/Timbul) */}
       <style>{`
         .promo-scroll {
           scrollbar-width: thin;
@@ -284,7 +283,7 @@ export default function PromoView() {
 
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-[#0A64BC] tracking-tight">Manajemen Promo & Diskon</h1>
+          <h1 className="text-xl sm:text-2xl font-bold text-[#0A64BC] tracking-tight">Promotions</h1>
           <p className="text-xs text-gray-500 mt-1">Kelola kode voucher, potongan harga, dan periode promo travel.</p>
         </div>
         <button
@@ -304,9 +303,9 @@ export default function PromoView() {
         </div>
       )}
 
-      {/* Tabel Fit Tanpa Scrollbar Horizontal */}
+      {/* Tabel Promo */}
       <div className="bg-white rounded-2xl border border-gray-100 shadow-xs overflow-hidden">
-        <div className="w-full">
+        <div className="w-full overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-white text-gray-900 font-bold border-b border-gray-100 uppercase">
               <tr>
@@ -315,7 +314,7 @@ export default function PromoView() {
                 <th className="py-3.5 px-2.5 lg:px-3">NAMA PROMO</th>
                 <th className="py-3.5 px-2.5 lg:px-3">BESARAN DISKON</th>
                 <th className="py-3.5 px-2.5 lg:px-3">PERIODE BERLAKU</th>
-                <th className="py-3.5 px-2.5 lg:px-3 text-center">PENGGUNAAN</th>
+                <th className="py-3.5 px-2.5 lg:px-3 text-center">KUOTA</th>
                 <th className="py-3.5 px-2.5 lg:px-3 text-center">STATUS</th>
                 <th className="py-3.5 px-2.5 lg:px-3 text-center w-20">AKSI</th>
               </tr>
@@ -350,13 +349,23 @@ export default function PromoView() {
                           {item.promo_code}
                         </span>
                       </td>
-                      <td className="py-3.5 px-2.5 lg:px-3 font-semibold text-gray-800">{item.promo_name}</td>
-                      <td className="py-3.5 px-2.5 lg:px-3 font-bold text-emerald-600">{discountLabel}</td>
-                      <td className="py-3.5 px-2.5 lg:px-3 text-gray-500">
-                        {formatDate(item.starts_at)} s/d {formatDate(item.ends_at)}
+                      <td className="py-3.5 px-2.5 lg:px-3">
+                        <p className="font-semibold text-gray-800">{item.promo_name}</p>
+                        {Number(item.min_purchase) > 0 && (
+                          <p className="text-[11px] text-gray-400">Min. transaksi {formatRupiah(item.min_purchase)}</p>
+                        )}
                       </td>
-                      <td className="py-3.5 px-2.5 lg:px-3 text-center font-semibold whitespace-nowrap">
-                        {item.usage_limit !== null ? `${item.usage_limit}x` : 'Tidak terbatas'}
+                      <td className="py-3.5 px-2.5 lg:px-3 font-bold text-emerald-600">{discountLabel}</td>
+                      <td className="py-3.5 px-2.5 lg:px-3 text-gray-500 whitespace-nowrap">
+                        {formatDate(item.starts_at)} – {formatDate(item.ends_at)}
+                      </td>
+                      <td className="py-3.5 px-2.5 lg:px-3 text-center whitespace-nowrap">
+                        <p className="font-semibold text-gray-800">
+                          {item.usage_limit !== null ? `${item.usage_limit}x total` : 'Tak terbatas'}
+                        </p>
+                        {item.per_customer_limit !== null && (
+                          <p className="text-[11px] text-gray-400">Maks. {item.per_customer_limit}x / akun</p>
+                        )}
                       </td>
                       <td className="py-3.5 px-2.5 lg:px-3 text-center whitespace-nowrap">
                         <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold border ${badgeColor}`}>
@@ -367,12 +376,14 @@ export default function PromoView() {
                         <div className="flex items-center justify-center gap-1">
                           <button
                             onClick={() => openEditModal(item)}
+                            title="Edit promo"
                             className="p-1.5 text-gray-400 hover:text-[#0A64BC] hover:bg-blue-50 rounded-lg transition cursor-pointer"
                           >
                             <Pencil className="w-4 h-4" />
                           </button>
                           <button
                             onClick={() => setDeleteModal({ isOpen: true, id: item.id, kodePromo: item.promo_code })}
+                            title="Hapus promo"
                             className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -426,7 +437,7 @@ export default function PromoView() {
         )}
       </div>
 
-      {/* MODAL TAMBAH / EDIT MELENGKUNG (rounded-3xl) + SCROLL KE BAWAH + TANPA PERGERAKAN */}
+      {/* MODAL TAMBAH / EDIT PROMO (HEADER BIRU) */}
       {(isAdding || editingItem) && (
         <div className="fixed inset-0 bg-black/40 backdrop-blur-xs flex items-center justify-center z-50 p-4">
           <div
@@ -434,173 +445,213 @@ export default function PromoView() {
             onMouseLeave={() => setIsFormHovered(false)}
             className="bg-white rounded-3xl w-full max-w-lg shadow-xl border border-gray-100 overflow-hidden flex flex-col max-h-[88vh]"
           >
-            {/* Header Modal (Tetap di Atas) */}
-            <div className="flex items-center justify-between px-6 pt-6 pb-3 bg-white shrink-0">
-              <h3 className="text-base font-bold text-gray-800">{editingItem ? 'Edit Promo' : 'Tambah Promo Baru'}</h3>
+            {/* Header Modal Warna Biru */}
+            <div className="flex items-center justify-between px-6 py-4 bg-[#0A64BC] text-white shrink-0">
+              <div>
+                <h3 className="text-base font-bold tracking-tight">{editingItem ? 'Edit Promo' : 'Tambah Promo Baru'}</h3>
+                <p className="text-[11px] text-blue-100 mt-0.5">Atur kode voucher, jenis potongan, dan batas pemakaian.</p>
+              </div>
               <button
                 onClick={closeFormModal}
                 disabled={saving}
-                className="p-1.5 text-gray-400 hover:bg-gray-100 rounded-full cursor-pointer"
+                className="p-1.5 text-white/80 hover:text-white hover:bg-white/15 rounded-full transition cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            {/* Body Form Vertikal (Scroll ke Bawah, Scrollbar Hilang/Timbul Tanpa Menggeser Kolom) */}
+            {/* Body Form */}
             <form
               onSubmit={handleSubmit}
-              className={`promo-scroll ${isFormHovered ? 'is-hovered' : ''} overflow-y-auto pl-6 pr-5 pb-6 space-y-3 text-xs`}
+              className={`promo-scroll ${isFormHovered ? 'is-hovered' : ''} overflow-y-auto pl-6 pr-5 pt-5 pb-6 space-y-4 text-xs`}
             >
-              <div>
-                <label className="block text-gray-600 font-semibold mb-1">Kode Promo</label>
-                <input
-                  type="text"
-                  value={form.promo_code}
-                  onChange={(e) => updateForm('promo_code', e.target.value.toUpperCase())}
-                  placeholder="Contoh: LIBURANSERU"
-                  required
-                  maxLength={50}
-                  className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl uppercase focus:outline-none focus:ring-1 focus:ring-[#0A64BC]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-gray-600 font-semibold mb-1">Nama Promo</label>
-                <input
-                  type="text"
-                  value={form.promo_name}
-                  onChange={(e) => updateForm('promo_name', e.target.value)}
-                  placeholder="Contoh: Diskon Akhir Tahun"
-                  required
-                  maxLength={150}
-                  className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-[#0A64BC]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-gray-600 font-semibold mb-1">Deskripsi</label>
-                <textarea
-                  value={form.description}
-                  onChange={(e) => updateForm('description', e.target.value)}
-                  placeholder="Deskripsi promo (opsional)"
-                  rows={2}
-                  className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-[#0A64BC]"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
+              {/* Identitas Promo */}
+              <div className="space-y-3">
                 <div>
-                  <label className="block text-gray-600 font-semibold mb-1">Jenis Diskon</label>
+                  <label className="block text-gray-700 font-semibold mb-1">
+                    Kode Voucher <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={form.promo_code}
+                    onChange={(e) => updateForm('promo_code', e.target.value.replace(/\s+/g, '').toUpperCase())}
+                    placeholder="Contoh: LIBURANSERU"
+                    required
+                    maxLength={50}
+                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl font-mono uppercase focus:outline-none focus:ring-1 focus:ring-[#0A64BC]"
+                  />
+                  <p className="text-[11px] text-gray-400 mt-1">Kode unik tanpa spasi yang dimasukkan pelanggan saat checkout.</p>
+                </div>
+
+                <div>
+                  <label className="block text-gray-700 font-semibold mb-1">
+                    Nama Promo <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={form.promo_name}
+                    onChange={(e) => updateForm('promo_name', e.target.value)}
+                    placeholder="Contoh: Diskon Liburan Akhir Tahun"
+                    required
+                    maxLength={150}
+                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-[#0A64BC]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-gray-700 font-semibold mb-1">
+                    Syarat &amp; Deskripsi Singkat <span className="text-gray-400 font-normal">(Opsional)</span>
+                  </label>
+                  <textarea
+                    value={form.description}
+                    onChange={(e) => updateForm('description', e.target.value)}
+                    placeholder="Contoh: Berlaku untuk semua rute keberangkatan reguler"
+                    rows={2}
+                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-[#0A64BC]"
+                  />
+                </div>
+              </div>
+
+              <hr className="border-gray-100" />
+
+              {/* Aturan Potongan Harga */}
+              <div className="space-y-3">
+                <p className="text-[11px] font-bold text-[#0A64BC] uppercase tracking-wider">Aturan Potongan Harga</p>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-gray-700 font-semibold mb-1">Jenis Potongan</label>
+                    <select
+                      value={form.discount_type}
+                      onChange={(e) => updateForm('discount_type', e.target.value as DiscountType)}
+                      className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-[#0A64BC] cursor-pointer"
+                    >
+                      <option value="percentage">Persentase (%)</option>
+                      <option value="fixed">Nominal Tetap (Rp)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-gray-700 font-semibold mb-1">
+                      {form.discount_type === 'percentage' ? 'Besar Diskon (%)' : 'Nominal Potongan (Rp)'}{' '}
+                      <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      max={form.discount_type === 'percentage' ? 100 : undefined}
+                      step="0.01"
+                      value={form.discount_value}
+                      onChange={(e) => updateForm('discount_value', e.target.value)}
+                      placeholder={form.discount_type === 'percentage' ? '1 - 100 (misal: 20)' : 'Misal: 25000'}
+                      required
+                      className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-[#0A64BC]"
+                    />
+                  </div>
+                </div>
+
+                {form.discount_type === 'percentage' && (
+                  <div>
+                    <label className="block text-gray-700 font-semibold mb-1">
+                      Batas Maksimal Potongan (Rp) <span className="text-gray-400 font-normal">(Opsional)</span>
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={form.max_discount}
+                      onChange={(e) => updateForm('max_discount', e.target.value)}
+                      placeholder="Kosongkan jika tanpa batas maksimal"
+                      className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-[#0A64BC]"
+                    />
+                    <p className="text-[11px] text-gray-400 mt-1">
+                      Membatasi nilai rupiah potongan jika persentase diskon melebihi angka ini.
+                    </p>
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-gray-700 font-semibold mb-1">Minimal Total Transaksi (Rp)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={form.min_purchase}
+                    onChange={(e) => updateForm('min_purchase', e.target.value)}
+                    placeholder="0"
+                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-[#0A64BC]"
+                  />
+                  <p className="text-[11px] text-gray-400 mt-1">Isi 0 jika voucher berlaku tanpa minimal pembelian.</p>
+                </div>
+              </div>
+
+              <hr className="border-gray-100" />
+
+              {/* Batas Kuota & Masa Berlaku */}
+              <div className="space-y-3">
+                <p className="text-[11px] font-bold text-[#0A64BC] uppercase tracking-wider">Kuota &amp; Masa Berlaku</p>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-gray-700 font-semibold mb-1">Total Kuota Voucher</label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={form.usage_limit}
+                      onChange={(e) => updateForm('usage_limit', e.target.value)}
+                      placeholder="Tak terbatas"
+                      className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-[#0A64BC]"
+                    />
+                    <p className="text-[10px] text-gray-400 mt-1">Batas total klaim seluruh pelanggan.</p>
+                  </div>
+                  <div>
+                    <label className="block text-gray-700 font-semibold mb-1">Maks. Pakai per Akun</label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={form.per_customer_limit}
+                      onChange={(e) => updateForm('per_customer_limit', e.target.value)}
+                      placeholder="Tak terbatas"
+                      className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-[#0A64BC]"
+                    />
+                    <p className="text-[10px] text-gray-400 mt-1">Batas klaim untuk 1 pelanggan yang sama.</p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-gray-700 font-semibold mb-1">Berlaku Mulai</label>
+                    <input
+                      type="date"
+                      value={form.starts_at}
+                      onChange={(e) => updateForm('starts_at', e.target.value)}
+                      required
+                      className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-[#0A64BC]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-gray-700 font-semibold mb-1">Berlaku Sampai</label>
+                    <input
+                      type="date"
+                      value={form.ends_at}
+                      onChange={(e) => updateForm('ends_at', e.target.value)}
+                      required
+                      className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-[#0A64BC]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-gray-700 font-semibold mb-1">Status Ketersediaan</label>
                   <select
-                    value={form.discount_type}
-                    onChange={(e) => updateForm('discount_type', e.target.value as DiscountType)}
+                    value={form.status}
+                    onChange={(e) => updateForm('status', e.target.value as PromoStatus)}
                     className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-[#0A64BC] cursor-pointer"
                   >
-                    <option value="percentage">Persentase (%)</option>
-                    <option value="fixed">Nominal (Rp)</option>
+                    <option value="active">Aktif (Dapat digunakan selama periode berlaku)</option>
+                    <option value="inactive">Nonaktif (Disembunyikan / tidak bisa dipakai sementara)</option>
                   </select>
                 </div>
-                <div>
-                  <label className="block text-gray-600 font-semibold mb-1">Besaran Diskon</label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={form.discount_value}
-                    onChange={(e) => updateForm('discount_value', e.target.value)}
-                    placeholder={form.discount_type === 'percentage' ? 'Contoh: 20' : 'Contoh: 25000'}
-                    required
-                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-[#0A64BC]"
-                  />
-                </div>
               </div>
 
-              {form.discount_type === 'percentage' && (
-                <div>
-                  <label className="block text-gray-600 font-semibold mb-1">Maksimal Diskon (Rp)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={form.max_discount}
-                    onChange={(e) => updateForm('max_discount', e.target.value)}
-                    placeholder="Contoh: 50000"
-                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-[#0A64BC]"
-                  />
-                </div>
-              )}
-
-              <div>
-                <label className="block text-gray-600 font-semibold mb-1">Minimum Pembelian (Rp)</label>
-                <input
-                  type="number"
-                  min="0"
-                  value={form.min_purchase}
-                  onChange={(e) => updateForm('min_purchase', e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-[#0A64BC]"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-gray-600 font-semibold mb-1">Kuota Penggunaan</label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={form.usage_limit}
-                    onChange={(e) => updateForm('usage_limit', e.target.value)}
-                    placeholder="Kosong = unlimited"
-                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-[#0A64BC]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-gray-600 font-semibold mb-1">Limit per Pelanggan</label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={form.per_customer_limit}
-                    onChange={(e) => updateForm('per_customer_limit', e.target.value)}
-                    placeholder="Opsional"
-                    className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-[#0A64BC]"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-gray-600 font-semibold mb-1">Tanggal Mulai</label>
-                  <input
-                    type="date"
-                    value={form.starts_at}
-                    onChange={(e) => updateForm('starts_at', e.target.value)}
-                    required
-                    className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-[#0A64BC]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-gray-600 font-semibold mb-1">Tanggal Selesai</label>
-                  <input
-                    type="date"
-                    value={form.ends_at}
-                    onChange={(e) => updateForm('ends_at', e.target.value)}
-                    required
-                    className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-[#0A64BC]"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-gray-600 font-semibold mb-1">Status Promo</label>
-                <select
-                  value={form.status}
-                  onChange={(e) => updateForm('status', e.target.value as PromoStatus)}
-                  className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-[#0A64BC] cursor-pointer"
-                >
-                  <option value="active">Aktif</option>
-                  <option value="inactive">Nonaktif</option>
-                </select>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-3">
+              <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={closeFormModal}
@@ -657,7 +708,7 @@ export default function PromoView() {
         </div>
       )}
 
-      {/* MODAL NOTIFIKASI BERHASIL UI MODERN */}
+      {/* MODAL NOTIFIKASI BERHASIL */}
       {successModal.isOpen && (
         <div className="fixed inset-0 bg-black/40 backdrop-blur-xs flex items-center justify-center z-50 p-4">
           <div className="bg-white p-6 sm:p-8 rounded-3xl w-full max-w-sm text-center space-y-4 shadow-xl border border-gray-100">
