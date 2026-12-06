@@ -9,17 +9,53 @@ interface BankAccountItem {
   accountHolder: string;
 }
 
+interface EwalletItem {
+  id: string;
+  provider: string;
+  accountNumber: string;
+  accountHolder: string;
+}
+
 interface PaymentSettingsData {
   bankAccounts: BankAccountItem[];
+  ewallets: EwalletItem[];
   qrisUrl: string;
 }
 
+const createUniqueId = (): string =>
+  `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
 const createEmptyAccount = (): BankAccountItem => ({
-  id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+  id: createUniqueId(),
   bankName: '',
   accountNumber: '',
   accountHolder: '',
 });
+
+const createEmptyEwallet = (provider = 'DANA'): EwalletItem => ({
+  id: createUniqueId(),
+  provider,
+  accountNumber: '',
+  accountHolder: '',
+});
+
+const parseListField = <T,>(
+  raw: unknown,
+  mapper: (item: any, idx: number) => T
+): T[] => {
+  if (Array.isArray(raw)) {
+    return raw.map((item, idx) => mapper(item, idx));
+  }
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed.map((item, idx) => mapper(item, idx));
+      }
+    } catch (_) {}
+  }
+  return [];
+};
 
 export default function SettingsForm() {
   const [adminProfile, setAdminProfile] = useState({
@@ -32,6 +68,7 @@ export default function SettingsForm() {
 
   const [paymentSettings, setPaymentSettings] = useState<PaymentSettingsData>({
     bankAccounts: [createEmptyAccount()],
+    ewallets: [createEmptyEwallet('DANA')],
     qrisUrl: '',
   });
 
@@ -66,27 +103,15 @@ export default function SettingsForm() {
             role: 'Administrator Utama',
           });
 
-          let parsedAccounts: BankAccountItem[] = [];
-          if (Array.isArray(d.bank_accounts) && d.bank_accounts.length > 0) {
-            parsedAccounts = d.bank_accounts.map((item: any, idx: number) => ({
+          let parsedAccounts: BankAccountItem[] = parseListField(
+            d.bank_accounts,
+            (item, idx) => ({
               id: String(item.id ?? idx + 1),
               bankName: String(item.bank_name ?? item.bankName ?? ''),
               accountNumber: String(item.account_number ?? item.accountNumber ?? ''),
               accountHolder: String(item.account_holder ?? item.accountHolder ?? ''),
-            }));
-          } else if (typeof d.bank_accounts === 'string' && d.bank_accounts.trim()) {
-            try {
-              const arr = JSON.parse(d.bank_accounts);
-              if (Array.isArray(arr) && arr.length > 0) {
-                parsedAccounts = arr.map((item: any, idx: number) => ({
-                  id: String(item.id ?? idx + 1),
-                  bankName: String(item.bank_name ?? item.bankName ?? ''),
-                  accountNumber: String(item.account_number ?? item.accountNumber ?? ''),
-                  accountHolder: String(item.account_holder ?? item.accountHolder ?? ''),
-                }));
-              }
-            } catch (_) {}
-          }
+            })
+          );
 
           if (
             parsedAccounts.length === 0 &&
@@ -102,8 +127,43 @@ export default function SettingsForm() {
             ];
           }
 
+          let parsedEwallets: EwalletItem[] = parseListField(
+            d.ewallets ?? d.e_wallets,
+            (item, idx) => ({
+              id: String(item.id ?? idx + 1),
+              provider: String(
+                item.provider ?? item.wallet_name ?? item.walletName ?? 'DANA'
+              ),
+              accountNumber: String(
+                item.account_number ?? item.accountNumber ?? item.phone ?? ''
+              ),
+              accountHolder: String(
+                item.account_holder ?? item.accountHolder ?? ''
+              ),
+            })
+          );
+
+          if (
+            parsedEwallets.length === 0 &&
+            (d.dana_number || d.dana_holder)
+          ) {
+            parsedEwallets = [
+              {
+                id: 'dana-1',
+                provider: 'DANA',
+                accountNumber: String(d.dana_number ?? ''),
+                accountHolder: String(d.dana_holder ?? ''),
+              },
+            ];
+          }
+
           setPaymentSettings({
-            bankAccounts: parsedAccounts.length > 0 ? parsedAccounts : [createEmptyAccount()],
+            bankAccounts:
+              parsedAccounts.length > 0 ? parsedAccounts : [createEmptyAccount()],
+            ewallets:
+              parsedEwallets.length > 0
+                ? parsedEwallets
+                : [createEmptyEwallet('DANA')],
             qrisUrl: d.qris_url || '',
           });
         }
@@ -125,7 +185,10 @@ export default function SettingsForm() {
 
   const isPasswordValid = passwordRequirements.every((req) => req.valid);
 
-  const buildPaymentPayload = (accounts: BankAccountItem[]) => {
+  const buildPaymentPayload = (
+    accounts: BankAccountItem[],
+    wallets: EwalletItem[]
+  ) => {
     const cleaned = accounts.map((acc) => ({
       bank_name: acc.bankName.trim(),
       account_number: acc.accountNumber.trim(),
@@ -133,11 +196,31 @@ export default function SettingsForm() {
     }));
     const primary = cleaned[0] || { bank_name: '', account_number: '', account_holder: '' };
 
+    const cleanedWallets = wallets
+      .map((w) => ({
+        id: w.id,
+        provider: (w.provider || 'DANA').trim().toUpperCase(),
+        account_number: w.accountNumber.trim(),
+        account_holder: w.accountHolder.trim(),
+      }))
+      .filter((w) => w.account_number || w.account_holder);
+
+    const primaryDana =
+      cleanedWallets.find((w) => w.provider === 'DANA') ||
+      cleanedWallets[0] || {
+        provider: 'DANA',
+        account_number: '',
+        account_holder: '',
+      };
+
     return {
       bank_name: primary.bank_name,
       account_number: primary.account_number,
       account_holder: primary.account_holder,
       bank_accounts: cleaned,
+      ewallets: cleanedWallets,
+      dana_number: primaryDana.account_number,
+      dana_holder: primaryDana.account_holder,
       qris_url: paymentSettings.qrisUrl.trim(),
     };
   };
@@ -152,7 +235,7 @@ export default function SettingsForm() {
         company_name: adminProfile.name,
         email: adminProfile.email,
         phone: adminProfile.phone,
-        ...buildPaymentPayload(paymentSettings.bankAccounts),
+        ...buildPaymentPayload(paymentSettings.bankAccounts, paymentSettings.ewallets),
         ...extraPayload,
       }),
     });
@@ -211,6 +294,36 @@ export default function SettingsForm() {
     }));
   };
 
+  const handleAddEwallet = () => {
+    setPaymentSettings((prev) => ({
+      ...prev,
+      ewallets: [...prev.ewallets, createEmptyEwallet('DANA')],
+    }));
+  };
+
+  const handleRemoveEwallet = (id: string) => {
+    setPaymentSettings((prev) => {
+      const filtered = prev.ewallets.filter((item) => item.id !== id);
+      return {
+        ...prev,
+        ewallets: filtered.length > 0 ? filtered : [createEmptyEwallet('DANA')],
+      };
+    });
+  };
+
+  const handleEwalletChange = (
+    id: string,
+    field: keyof Omit<EwalletItem, 'id'>,
+    value: string
+  ) => {
+    setPaymentSettings((prev) => ({
+      ...prev,
+      ewallets: prev.ewallets.map((item) =>
+        item.id === id ? { ...item, [field]: value } : item
+      ),
+    }));
+  };
+
   const handleQrisFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -236,7 +349,7 @@ export default function SettingsForm() {
 
     try {
       const result = await saveSettingsPayload(
-        buildPaymentPayload(paymentSettings.bankAccounts)
+        buildPaymentPayload(paymentSettings.bankAccounts, paymentSettings.ewallets)
       );
 
       if (result.success) {
@@ -523,13 +636,13 @@ export default function SettingsForm() {
         </div>
       </div>
 
-      {/* Bagian Bawah: Pengaturan Rekening & QRIS Pembayaran */}
+      {/* Bagian Bawah: Pengaturan Rekening, QRIS & E-Wallet Pembayaran */}
       <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-xs">
         <div className="flex items-center justify-between border-b border-gray-100 pb-3 mb-4">
-          <h2 className="text-sm font-bold text-gray-800">Rekening & QRIS Pembayaran</h2>
+          <h2 className="text-sm font-bold text-gray-800">Rekening, E-Wallet & QRIS Pembayaran</h2>
           {paymentSaved && (
             <span className="text-[11px] font-medium text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-100">
-              ✓ Rekening & QRIS tersimpan di database
+              ✓ Rekening, E-Wallet & QRIS tersimpan di database
             </span>
           )}
         </div>
@@ -612,40 +725,121 @@ export default function SettingsForm() {
             ))}
           </div>
 
-          {/* Kanan: Upload & Preview Gambar QRIS */}
-          <div className="space-y-3.5">
-            <div>
-              <label className="block text-gray-700 font-medium mb-1">Upload Gambar QRIS (PNG/JPG/WEBP)</label>
-              <input
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                onChange={handleQrisFileChange}
-                className="block w-full text-xs text-gray-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-[#0A64BC] hover:file:bg-blue-100 cursor-pointer"
-              />
+          {/* Kanan: Upload & Preview Gambar QRIS lalu Daftar E-Wallet */}
+          <div className="space-y-6">
+            <div className="space-y-3.5">
+              <div>
+                <label className="block text-gray-700 font-medium mb-1">Upload Gambar QRIS (PNG/JPG/WEBP)</label>
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={handleQrisFileChange}
+                  className="block w-full text-xs text-gray-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-[#0A64BC] hover:file:bg-blue-100 cursor-pointer"
+                />
+              </div>
+
+              <div className="flex items-center gap-4">
+                {paymentSettings.qrisUrl ? (
+                  <img
+                    src={paymentSettings.qrisUrl}
+                    alt="Preview QRIS Pembayaran"
+                    className="w-36 h-36 object-contain bg-white border border-gray-200 rounded-xl p-2"
+                  />
+                ) : (
+                  <div className="w-36 h-36 flex items-center justify-center text-center text-[11px] text-gray-400 bg-gray-50 border border-dashed border-gray-200 rounded-xl p-3">
+                    Belum ada gambar QRIS diunggah
+                  </div>
+                )}
+
+                {paymentSettings.qrisUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setPaymentSettings({ ...paymentSettings, qrisUrl: '' })}
+                    className="px-3 py-1.5 text-[11px] font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-xl transition cursor-pointer"
+                  >
+                    Hapus QRIS
+                  </button>
+                )}
+              </div>
             </div>
 
-            <div className="flex items-center gap-4">
-              {paymentSettings.qrisUrl ? (
-                <img
-                  src={paymentSettings.qrisUrl}
-                  alt="Preview QRIS Pembayaran"
-                  className="w-36 h-36 object-contain bg-white border border-gray-200 rounded-xl p-2"
-                />
-              ) : (
-                <div className="w-36 h-36 flex items-center justify-center text-center text-[11px] text-gray-400 bg-gray-50 border border-dashed border-gray-200 rounded-xl p-3">
-                  Belum ada gambar QRIS diunggah
-                </div>
-              )}
-
-              {paymentSettings.qrisUrl && (
+            {/* Daftar E-Wallet di bawah QRIS */}
+            <div className="space-y-4 pt-4 border-t border-gray-100">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-gray-700">Daftar E-Wallet</span>
                 <button
                   type="button"
-                  onClick={() => setPaymentSettings({ ...paymentSettings, qrisUrl: '' })}
-                  className="px-3 py-1.5 text-[11px] font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-xl transition cursor-pointer"
+                  onClick={handleAddEwallet}
+                  className="px-3 py-1.5 rounded-xl bg-blue-50 text-[#0A64BC] hover:bg-blue-100 font-semibold transition cursor-pointer"
                 >
-                  Hapus QRIS
+                  + Tambah E-Wallet
                 </button>
-              )}
+              </div>
+
+              {paymentSettings.ewallets.map((wallet, index) => (
+                <div
+                  key={wallet.id}
+                  className="p-4 rounded-xl border border-gray-200 bg-gray-50/50 space-y-3"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-gray-700">
+                      {paymentSettings.ewallets.length > 1
+                        ? `E-Wallet ${index + 1}`
+                        : 'Data E-Wallet'}
+                    </span>
+                    {paymentSettings.ewallets.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveEwallet(wallet.id)}
+                        className="text-[11px] font-medium text-rose-600 hover:underline cursor-pointer"
+                      >
+                        Hapus
+                      </button>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-gray-700 font-medium mb-1">Jenis E-Wallet</label>
+                    <input
+                      type="text"
+                      list="ewallet-provider-options"
+                      placeholder="Contoh: DANA / OVO / GoPay"
+                      value={wallet.provider}
+                      onChange={(e) => handleEwalletChange(wallet.id, 'provider', e.target.value)}
+                      className="w-full px-3.5 py-2 bg-white border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-[#0A64BC] text-gray-700 transition"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-gray-700 font-medium mb-1">Nomor E-Wallet / HP</label>
+                    <input
+                      type="text"
+                      placeholder="Contoh: 081123456789"
+                      value={wallet.accountNumber}
+                      onChange={(e) => handleEwalletChange(wallet.id, 'accountNumber', e.target.value)}
+                      className="w-full px-3.5 py-2 bg-white border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-[#0A64BC] text-gray-700 transition"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-gray-700 font-medium mb-1">Atas Nama E-Wallet</label>
+                    <input
+                      type="text"
+                      placeholder="Contoh: PT Marlibu Tour & Travel"
+                      value={wallet.accountHolder}
+                      onChange={(e) => handleEwalletChange(wallet.id, 'accountHolder', e.target.value)}
+                      className="w-full px-3.5 py-2 bg-white border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-[#0A64BC] text-gray-700 transition"
+                    />
+                  </div>
+                </div>
+              ))}
+
+              <datalist id="ewallet-provider-options">
+                <option value="DANA" />
+                <option value="OVO" />
+                <option value="GoPay" />
+                <option value="ShopeePay" />
+              </datalist>
             </div>
           </div>
 
@@ -654,7 +848,7 @@ export default function SettingsForm() {
               type="submit"
               className="px-4 py-2 bg-[#0A64BC] text-white font-semibold rounded-xl hover:bg-blue-700 transition shadow-xs cursor-pointer text-xs"
             >
-              Simpan Rekening & QRIS
+              Simpan Rekening, E-Wallet & QRIS
             </button>
           </div>
         </form>
