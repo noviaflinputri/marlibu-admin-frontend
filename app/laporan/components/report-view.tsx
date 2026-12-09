@@ -15,6 +15,7 @@ interface ReportRow {
   totalAmount: number;
   refundAmount: number;
   bookingStatus: string;
+  paymentStatus: string;
 }
 
 interface UnifiedDetail {
@@ -220,6 +221,8 @@ export default function ReportView() {
   const [dateRange, setDateRange] = useState({ start: '', end: '' });
   const [appliedRange, setAppliedRange] = useState({ start: '', end: '' });
   const [rows, setRows] = useState<ReportRow[]>([]);
+  const [verifiedPayments, setVerifiedPayments] = useState<{ amount: number; createdAt: string }[]>([]);
+  const [refundItems, setRefundItems] = useState<{ amount: number; createdAt: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [modal, setModal] = useState<{ row: ReportRow | null; data: UnifiedDetail | null; loading: boolean; error: string | null }>({
@@ -236,12 +239,25 @@ export default function ReportView() {
     const token = getToken();
     const headers: Record<string, string> = { Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
     const toList = (res: unknown): Dict[] => {
+      if (Array.isArray(res)) return res as Dict[];
       const r = asDict(res);
-      return Array.isArray(r.data) ? (r.data as Dict[]) : Array.isArray(res) ? (res as Dict[]) : [];
+      if (Array.isArray(r.data)) return r.data as Dict[];
+      const dataObj = asDict(r.data);
+      if (Array.isArray(dataObj.transactions)) return dataObj.transactions as Dict[];
+      if (Array.isArray(dataObj.refunds)) return dataObj.refunds as Dict[];
+      if (Array.isArray(dataObj.payments)) return dataObj.payments as Dict[];
+      if (Array.isArray(dataObj.rows)) return dataObj.rows as Dict[];
+      return [];
     };
 
-    Promise.all(['/reports', '/bookings', '/private-trips/bookings'].map((ep) => fetch(`${API_BASE}${ep}`, { headers, cache: 'no-store' }).then((r) => r.json()).catch(() => null)))
-      .then(([repRes, regRes, prvRes]) => {
+    Promise.all(
+      ['/reports', '/bookings', '/private-trips/bookings', '/refunds', '/payments'].map((ep) =>
+        fetch(`${API_BASE}${ep}`, { headers, cache: 'no-store' })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null)
+      )
+    )
+      .then(([repRes, regRes, prvRes, refRes, payRes]) => {
         if (!active) return;
         const lookup = new Map<string, { name: string; route: string }>();
 
@@ -262,8 +278,40 @@ export default function ReportView() {
           lookup.set(code, { name: pickStr(item, ['contact_name', 'customer_name', 'name'], ''), route: city ? `Paket Wisata ${city}` : '' });
         }
 
+        const verifiedByCode = new Map<string, number>();
+        const parsedVerified: { amount: number; createdAt: string }[] = [];
+        for (const item of toList(payRes)) {
+          const pStatus = pickStr(item, ['status', 'payment_status'], '').toLowerCase();
+          if (pStatus === 'verified') {
+            const amt = pickNum(item, ['amount', 'payment_amount', 'total_amount'], 0);
+            const code = pickStr(item, ['booking_code', 'bookingCode'], '');
+            const createdAt = pickStr(item, ['created_at', 'updated_at', 'payment_date'], '');
+            if (code) {
+              verifiedByCode.set(code, (verifiedByCode.get(code) || 0) + amt);
+            }
+            parsedVerified.push({ amount: amt, createdAt });
+          }
+        }
+        setVerifiedPayments(parsedVerified);
+
+        const refundByCode = new Map<string, number>();
+        const parsedRefunds: { amount: number; createdAt: string }[] = [];
+        for (const item of toList(refRes)) {
+          const amt = pickNum(item, ['refund_amount', 'amount', 'nominal', 'total_refund'], 0);
+          const code = pickStr(item, ['booking_code', 'bookingCode'], '');
+          const createdAt = pickStr(item, ['created_at', 'updated_at', 'refund_date'], '');
+          if (code) {
+            refundByCode.set(code, (refundByCode.get(code) || 0) + amt);
+          }
+          parsedRefunds.push({ amount: amt, createdAt });
+        }
+        setRefundItems(parsedRefunds);
+
+        const repList = toList(repRes);
+        const sourceList = repList.length > 0 ? repList : [...toList(regRes), ...toList(prvRes)];
+
         setRows(
-          toList(repRes).map((item, idx) => {
+          sourceList.map((item, idx) => {
             const code = pickStr(item, ['booking_code', 'bookingCode'], `#${item.id ?? idx + 1}`);
             const isPrivate = code.toUpperCase().startsWith('PRV') || String(item.booking_type || '').toLowerCase().includes('private');
             const extra = lookup.get(code);
@@ -271,6 +319,9 @@ export default function ReportView() {
             const d = pickStr(item, ['destination_city', 'destination', 'tujuan'], '');
             const city = pickStr(item, ['city_name', 'cityName'], '');
             const directRoute = pickStr(item, ['route_name'], '') || (city ? `Paket Wisata ${city}` : '') || (o && d ? `${o} - ${d}` : '');
+            const rowRefund = pickNum(item, ['refund_amount', 'refund'], 0) || refundByCode.get(code) || 0;
+            const pStatus = pickStr(item, ['payment_status', 'status'], '').toLowerCase();
+            const verifiedAmt = verifiedByCode.get(code) || (pStatus === 'verified' ? pickNum(item, ['amount', 'payment_amount', 'total_amount'], 0) : 0);
 
             return {
               id: (item.id as number | string) ?? idx,
@@ -280,8 +331,9 @@ export default function ReportView() {
               routeText: directRoute || extra?.route || (isPrivate ? 'Private Trip' : 'Regular Booking'),
               createdAt: pickStr(item, ['created_at', 'booking_datetime'], ''),
               totalAmount: pickNum(item, ['total_amount', 'amount'], 0),
-              refundAmount: pickNum(item, ['refund_amount'], 0),
+              refundAmount: rowRefund,
               bookingStatus: pickStr(item, ['booking_status', 'status'], 'pending'),
+              paymentStatus: verifiedAmt > 0 ? 'verified' : pStatus,
             };
           })
         );
@@ -324,15 +376,18 @@ export default function ReportView() {
   const currentRows = filteredRows.slice(firstIdx, firstIdx + perPage);
 
   const summary = useMemo(() => {
-    let gross = 0, refund = 0, confirmed = 0, cancelled = 0;
+    let rowVerifiedGross = 0, rowRefund = 0, confirmed = 0, cancelled = 0;
     const counts: Record<string, number> = {};
     const daily = new Map<string, { key: string; date: string; amount: number }>();
 
     for (const r of filteredRows) {
       const st = r.bookingStatus.toLowerCase();
+      const isVerified = r.paymentStatus === 'verified' || ['confirmed', 'completed', 'approved', 'verified', 'paid'].includes(st);
       const grp = ['completed', 'approved', 'verified', 'paid'].includes(st) ? 'confirmed' : st;
-      gross += r.totalAmount;
-      refund += r.refundAmount;
+      if (isVerified) {
+        rowVerifiedGross += r.totalAmount;
+      }
+      rowRefund += r.refundAmount;
       if (grp === 'confirmed') confirmed++;
       if (st === 'cancelled' || st === 'rejected') cancelled++;
       counts[grp] = (counts[grp] || 0) + 1;
@@ -341,10 +396,33 @@ export default function ReportView() {
         const d = new Date(r.createdAt);
         if (!Number.isNaN(d.getTime())) {
           const key = d.toISOString().slice(0, 10);
-          daily.set(key, { key, date: d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }), amount: (daily.get(key)?.amount || 0) + r.totalAmount });
+          daily.set(key, { key, date: d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }), amount: (daily.get(key)?.amount || 0) + (isVerified ? r.totalAmount : 0) });
         }
       }
     }
+
+    const filteredVerifiedSum = verifiedPayments
+      .filter((item) => {
+        if (!appliedRange.start && !appliedRange.end) return true;
+        if (!item.createdAt) return false;
+        const d = new Date(item.createdAt).toISOString().slice(0, 10);
+        return (!appliedRange.start || d >= appliedRange.start) && (!appliedRange.end || d <= appliedRange.end);
+      })
+      .reduce((acc, cur) => acc + cur.amount, 0);
+
+    const gross = filteredVerifiedSum > 0 ? filteredVerifiedSum : rowVerifiedGross;
+
+    const filteredRefundSum = refundItems
+      .filter((item) => {
+        if (!appliedRange.start && !appliedRange.end) return true;
+        if (!item.createdAt) return false;
+        const d = new Date(item.createdAt).toISOString().slice(0, 10);
+        return (!appliedRange.start || d >= appliedRange.start) && (!appliedRange.end || d <= appliedRange.end);
+      })
+      .reduce((acc, cur) => acc + cur.amount, 0);
+
+    const totalRefund = filteredRefundSum > 0 ? filteredRefundSum : rowRefund;
+    const net = Math.max(0, gross - totalRefund);
 
     const total = filteredRows.length;
     let offset = 0;
@@ -365,14 +443,14 @@ export default function ReportView() {
       cards: [
         { title: 'Total Booking', value: loading ? '...' : total.toLocaleString('id-ID'), sub: `${confirmed} terkonfirmasi / selesai` },
         { title: 'Pendapatan Kotor (Gross)', value: loading ? '...' : formatRupiah(gross), sub: 'Akumulasi nilai transaksi' },
-        { title: 'Total Refund', value: loading ? '...' : formatRupiah(refund), sub: `${cancelled} transaksi dibatalkan` },
-        { title: 'Pendapatan Bersih (Net)', value: loading ? '...' : formatRupiah(Math.max(0, gross - refund)), sub: 'Setelah dikurangi refund', highlight: true },
+        { title: 'Total Refund', value: loading ? '...' : formatRupiah(totalRefund), sub: `${cancelled} transaksi dibatalkan` },
+        { title: 'Pendapatan Bersih (Net)', value: loading ? '...' : formatRupiah(net), sub: 'Setelah dikurangi refund', highlight: true },
       ],
       statuses,
       chart,
       maxAmount: Math.max(...chart.map((c) => c.amount), 1),
     };
-  }, [filteredRows, loading]);
+  }, [filteredRows, verifiedPayments, refundItems, appliedRange, loading]);
 
   const periodLabel = appliedRange.start || appliedRange.end ? `${appliedRange.start || 'Awal'} s/d ${appliedRange.end || 'Sekarang'}` : 'Semua Periode';
 
@@ -408,6 +486,8 @@ export default function ReportView() {
         </tr>
       );
     });
+
+  const closeModal = () => setModal({ row: null, data: null, loading: false, error: null });
 
   return (
     <>
@@ -598,123 +678,125 @@ export default function ReportView() {
       </div>
 
       {modal.row && (
-        <div onClick={() => setModal({ row: null, data: null, loading: false, error: null })} className="no-print fixed inset-0 bg-black/45 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div onClick={(e) => e.stopPropagation()} className="bg-[#F8FAFC] rounded-2xl w-full max-w-4xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
-            <div className="px-6 py-4 bg-white border-b border-slate-200/80 flex items-center justify-between shrink-0">
+        <div
+          onClick={closeModal}
+          className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl border border-gray-100 shadow-xl w-full max-w-2xl max-h-[88vh] overflow-y-auto p-5 sm:p-6 space-y-5 text-xs"
+          >
+            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
               <div>
-                <h2 className="text-base sm:text-lg font-bold text-[#0A64BC] tracking-tight">Detail Booking ({modal.data?.bookingCode || modal.row.booking_code})</h2>
-                <p className="text-xs text-slate-500 mt-0.5">{modal.row.isPrivate ? 'Rincian lengkap transaksi pemesanan private trip.' : 'Rincian lengkap transaksi pemesanan dan pembayaran pelanggan.'}</p>
+                <h3 className="text-base font-bold text-gray-800">
+                  Detail Transaksi • {modal.row.booking_code}
+                </h3>
+                <p className="text-[11px] text-gray-400">
+                  {modal.row.isPrivate ? 'Private Trip Booking' : 'Regular Booking'}
+                </p>
               </div>
-              <button type="button" onClick={() => setModal({ row: null, data: null, loading: false, error: null })} className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition cursor-pointer">
-                <X className="w-5 h-5" />
+              <button
+                type="button"
+                onClick={closeModal}
+                className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-5 sm:p-6 overflow-y-auto space-y-5">
-              {modal.loading && (
-                <div className="flex items-center justify-center py-16 text-slate-500 gap-2 text-xs">
-                  <Loader2 className="w-5 h-5 animate-spin text-[#0A64BC]" /><span>Memuat data booking dari server...</span>
-                </div>
-              )}
-
-              {!modal.loading && modal.error && (
-                <div className="bg-red-50 border border-red-200 text-red-700 p-4 rounded-xl text-xs space-y-2">
-                  <p className="font-bold">Gagal mengambil data booking</p>
-                  <p>{modal.error}</p>
-                  <button type="button" onClick={() => modal.row && openDetail(modal.row)} className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg font-semibold transition cursor-pointer">
-                    Coba Lagi
-                  </button>
-                </div>
-              )}
-
-              {!modal.loading && !modal.error && modal.data && (
-                <>
-                  <div className="grid grid-cols-1 lg:grid-cols-12 lg:items-stretch gap-5">
-                    <div className="lg:col-span-7 bg-white p-5 rounded-xl border border-slate-200/80 shadow-2xs space-y-4">
-                      <h3 className="text-sm font-bold text-slate-900 border-b border-slate-100 pb-3">
-                        {modal.data.isPrivate ? 'Informasi Pemesan & Kontak Perjalanan' : 'Informasi Pelanggan'}
-                      </h3>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-4 gap-x-5 text-xs">
-                        {modal.data.customerFields.map(([label, val, highlight], i) => (
-                          <div key={label} className={i === 6 ? 'sm:col-span-2' : ''}>
-                            <p className="text-slate-400 font-medium">{label}</p>
-                            <p className={`mt-1 whitespace-pre-wrap ${highlight ? 'font-bold text-[#0A64BC]' : 'font-semibold text-slate-800'}`}>{val}</p>
-                          </div>
-                        ))}
-                      </div>
+            {modal.loading ? (
+              <div className="py-12 flex items-center justify-center gap-2 text-gray-500">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>Memuat detail booking...</span>
+              </div>
+            ) : modal.error ? (
+              <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700">
+                {modal.error}
+              </div>
+            ) : modal.data ? (
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-gray-50/70 p-4 rounded-xl border border-gray-100">
+                  {modal.data.summaryFields.map(([k, v]) => (
+                    <div key={k}>
+                      <p className="text-[11px] text-gray-400">{k}</p>
+                      <p className="font-semibold text-gray-800 mt-0.5">{v}</p>
                     </div>
-
-                    <div className="lg:col-span-5 bg-white p-5 rounded-xl border border-slate-200/80 shadow-2xs space-y-4">
-                      <h3 className="text-sm font-bold text-slate-900 border-b border-slate-100 pb-3">Ringkasan Pembayaran</h3>
-                      <div className="space-y-3 text-xs">
-                        {modal.data.summaryFields.map(([label, val]) => (
-                          <div key={label} className="flex justify-between items-center gap-2">
-                            <span className="text-slate-500 font-medium">{label}</span>
-                            <span className="font-semibold text-slate-800 text-right">{val}</span>
-                          </div>
-                        ))}
-                        <div className="border-t border-slate-100 pt-3 flex justify-between items-center text-sm font-bold">
-                          <span className="text-slate-900">Total Pembayaran</span>
-                          <span className="text-[#0A64BC] font-bold">{formatRupiah(modal.data.totalAmount)}</span>
-                        </div>
-                      </div>
-                    </div>
+                  ))}
+                  <div className="sm:col-span-2 pt-2 border-t border-gray-200/70 flex items-center justify-between">
+                    <span className="font-medium text-gray-600">Total Pembayaran</span>
+                    <span className="text-sm font-bold text-[#0A64BC]">
+                      {formatRupiah(modal.data.totalAmount)}
+                    </span>
                   </div>
+                </div>
 
-                  <div className="bg-white p-5 rounded-xl border border-slate-200/80 shadow-2xs space-y-4">
-                    <h3 className="text-sm font-bold text-slate-900 border-b border-slate-100 pb-3">Detail Perjalanan &amp; Penjemputan</h3>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-4 gap-x-6 text-xs">
-                      {modal.data.tripFields.map(([label, val, highlight]) => (
-                        <div key={label}>
-                          <p className="text-slate-400 font-medium">{label}</p>
-                          <p className={`mt-1 ${highlight ? 'font-bold text-[#0A64BC]' : 'font-semibold text-slate-800'}`}>{val}</p>
-                        </div>
-                      ))}
+                <div className="space-y-2">
+                  <h4 className="font-bold text-gray-800">Informasi Pelanggan</h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {modal.data.customerFields.map(([label, val, bold]) => (
+                      <div key={label} className="p-2.5 rounded-xl border border-gray-100">
+                        <p className="text-[10px] text-gray-400">{label}</p>
+                        <p className={`mt-0.5 ${bold ? 'font-bold text-gray-900' : 'font-medium text-gray-700'}`}>{val}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
 
-                      {modal.data.destinations.length > 0 && (
-                        <div className="sm:col-span-2">
-                          <p className="text-slate-400 font-medium">Destinasi Wisata</p>
-                          <div className="flex flex-wrap gap-1.5 mt-1.5">
-                            {modal.data.destinations.map((dest, idx) => (
-                              <span key={`${dest}-${idx}`} className="px-2.5 py-0.5 rounded-full bg-blue-50 text-[#0A64BC] text-[11px] font-semibold">{dest}</span>
-                            ))}
-                          </div>
-                        </div>
-                      )}
+                <div className="space-y-2">
+                  <h4 className="font-bold text-gray-800">Informasi Perjalanan</h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {modal.data.tripFields.map(([label, val, bold]) => (
+                      <div key={label} className="p-2.5 rounded-xl border border-gray-100">
+                        <p className="text-[10px] text-gray-400">{label}</p>
+                        <p className={`mt-0.5 ${bold ? 'font-bold text-gray-900' : 'font-medium text-gray-700'}`}>{val}</p>
+                      </div>
+                    ))}
+                  </div>
+                  {modal.data.destinations.length > 0 && (
+                    <div className="p-2.5 rounded-xl border border-gray-100">
+                      <p className="text-[10px] text-gray-400">Destinasi Wisata</p>
+                      <p className="font-medium text-gray-700 mt-0.5">{modal.data.destinations.join(', ')}</p>
+                    </div>
+                  )}
+                  {modal.data.pickupAddress && modal.data.pickupAddress !== '-' && (
+                    <div className="p-2.5 rounded-xl border border-gray-100">
+                      <p className="text-[10px] text-gray-400">Alamat Penjemputan</p>
+                      <p className="font-medium text-gray-700 mt-0.5">{modal.data.pickupAddress}</p>
+                    </div>
+                  )}
+                </div>
 
-                      {modal.data.pickupAddress && (
-                        <div className="sm:col-span-2">
-                          <p className="text-slate-400 font-medium">Alamat Penjemputan</p>
-                          <p className="font-semibold text-slate-800 mt-1 leading-relaxed">{modal.data.pickupAddress}</p>
-                        </div>
-                      )}
-
-                      {modal.data.mapFields.map(([label, val]) => {
-                        const href = normalizeUrl(val);
+                {modal.data.mapFields.length > 0 && (
+                  <div className="space-y-2">
+                    <h4 className="font-bold text-gray-800">Lokasi & Peta</h4>
+                    <div className="space-y-2">
+                      {modal.data.mapFields.map(([label, rawVal]) => {
+                        const url = normalizeUrl(rawVal);
                         return (
-                          <div key={label} className="sm:col-span-2">
-                            <p className="text-slate-400 font-medium">{label}</p>
-                            {href ? (
-                              <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-[#0A64BC] hover:underline mt-1 break-all">
-                                <span>{val}</span><ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                          <div key={label} className="p-2.5 rounded-xl border border-gray-100 flex items-center justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="text-[10px] text-gray-400">{label}</p>
+                              <p className="font-medium text-gray-700 truncate mt-0.5">{rawVal}</p>
+                            </div>
+                            {url && (
+                              <a
+                                href={url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 text-[#0A64BC] font-semibold text-[11px] hover:bg-[#0A64BC] hover:text-white transition"
+                              >
+                                <span>Buka</span>
+                                <ExternalLink className="w-3 h-3" />
                               </a>
-                            ) : (
-                              <p className="font-semibold text-slate-800 mt-1 break-all">{val}</p>
                             )}
                           </div>
                         );
                       })}
                     </div>
                   </div>
-                </>
-              )}
-            </div>
-
-            <div className="px-6 py-3.5 bg-white border-t border-slate-200/80 flex justify-end shrink-0">
-              <button type="button" onClick={() => setModal({ row: null, data: null, loading: false, error: null })} className="px-5 py-2 bg-[#0A64BC] hover:bg-[#08529B] text-white rounded-xl font-semibold text-xs transition cursor-pointer">
-                Tutup
-              </button>
-            </div>
+                )}
+              </div>
+            ) : null}
           </div>
         </div>
       )}
