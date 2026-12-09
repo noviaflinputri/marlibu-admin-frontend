@@ -396,7 +396,7 @@ export default function Sidebar({
             <button
               type="button"
               onClick={handleLogoutClick}
-              title={!showExpanded ? 'Logout' : undefined}
+              title={!showExpanded ? 'Keluar' : undefined}
               className={`w-full flex items-center font-medium transition-all text-xs text-white/90 hover:text-white cursor-pointer ${
                 showExpanded
                   ? 'gap-2.5 px-0.5'
@@ -405,7 +405,7 @@ export default function Sidebar({
             >
               <LogOut className="w-4.5 h-4.5 shrink-0" />
 
-              {showExpanded && <span>Logout</span>}
+              {showExpanded && <span>Keluar</span>}
             </button>
           </div>
         </div>
@@ -433,14 +433,14 @@ export default function Sidebar({
               id="logout-title"
               className="text-lg font-bold text-gray-900"
             >
-              Are you sure you want to log out?
+              Apakah Anda yakin ingin keluar?
             </h2>
 
             <p
               id="logout-desc"
               className="text-sm text-gray-500 mt-1.5"
             >
-              You will be signed out of the Marlibu Tour & Travel Admin Panel and will need to log in again to access the dashboard.
+              Anda akan keluar dari Panel Admin Marlibu Tour & Travel dan perlu masuk kembali untuk mengakses dashboard.
             </p>
 
             <div className="flex gap-3 mt-6">
@@ -450,7 +450,7 @@ export default function Sidebar({
                 disabled={isLoggingOut}
                 className="flex-1 py-2.5 rounded-xl text-sm font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                Cancel
+                Batal
               </button>
 
               <button
@@ -459,7 +459,7 @@ export default function Sidebar({
                 disabled={isLoggingOut}
                 className="flex-1 py-2.5 rounded-xl text-sm font-semibold text-white bg-red-600 hover:bg-red-700 transition cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed"
               >
-                {isLoggingOut ? 'Logging out...' : 'Yes, Log Out'}
+                {isLoggingOut ? 'Sedang keluar...' : 'Ya, Keluar'}
               </button>
             </div>
           </div>

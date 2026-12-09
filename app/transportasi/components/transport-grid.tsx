@@ -609,30 +609,44 @@ export default function TransportGrid() {
         )}
       </div>
 
-      {/* Modal Tambah/Edit */}
+      {/* Modal Tambah/Edit dengan Header Biru & Sudut Melengkung Rapi */}
       {(isAdding || editingItem) && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-6 sm:p-10">
-          <div className="bg-white p-6 sm:p-8 rounded-3xl w-full max-w-lg space-y-4 shadow-2xl text-xs max-h-[90vh] overflow-y-auto">
-            <div className="flex justify-between items-center pb-2 border-b border-gray-100">
-              <h3 className="text-base font-bold text-gray-800">
-                {editingItem
-                  ? `Edit Armada (No. ${editingItem.no})`
-                  : 'Tambah Transportasi Baru'}
-              </h3>
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-[1px] flex items-center justify-center z-50 p-4 sm:p-6">
+          <div className="bg-white rounded-3xl w-full max-w-lg shadow-2xl text-xs max-h-[90vh] flex flex-col overflow-hidden">
+            {/* Header Biru Atas */}
+            <div className="bg-[#0A64BC] px-6 sm:px-8 py-4 sm:py-5 flex items-center justify-between shrink-0">
+              <div>
+                <h3 className="text-base font-bold text-white">
+                  {editingItem
+                    ? `Edit Armada (No. ${editingItem.no})`
+                    : 'Tambah Transportasi Baru'}
+                </h3>
+                <p className="text-[11px] text-blue-100 mt-0.5">
+                  {editingItem
+                    ? 'Perbarui informasi unit kendaraan dan status operasional.'
+                    : 'Lengkapi detail armada kendaraan baru di bawah ini.'}
+                </p>
+              </div>
 
               <button
+                type="button"
                 onClick={() => {
                   setIsAdding(false);
                   setEditingItem(null);
                   resetForm();
                 }}
-                className="p-2 hover:bg-gray-100 rounded-lg cursor-pointer text-gray-400 hover:text-gray-700"
+                className="p-2 hover:bg-white/15 rounded-xl cursor-pointer text-white/80 hover:text-white transition"
+                title="Tutup"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleSave} className="space-y-4">
+            {/* Isi Form (Scroll terpisah agar lengkungan sisi kanan tetap utuh) */}
+            <form
+              onSubmit={handleSave}
+              className="p-6 sm:p-8 space-y-4 overflow-y-auto flex-1"
+            >
               <div>
                 <label className="block text-gray-600 font-semibold mb-1">
                   Plat Nomor
