@@ -1,4 +1,3 @@
-
 'use client';
 
 import React, { useEffect, useState } from 'react';
@@ -23,7 +22,6 @@ interface BookingDetailData {
   vehicleName: string;
   seatsText: string;
   seatCount: number;
-  pickupAddress: string;
   pickupUrl: string;
   dropoffUrl: string;
   ticketPrice: number;
@@ -152,44 +150,6 @@ const pickStr = (
   return fallback;
 };
 
-// Mengambil alamat hanya jika bukan URL Google Maps.
-const pickAddress = (
-  obj: Dict,
-  keys: string[],
-  notes: Record<string, string>
-): string => {
-  for (const key of keys) {
-    const value = obj[key];
-
-    if (typeof value !== 'string' || !value.trim()) continue;
-
-    const cleaned = value.trim();
-
-    // Jangan pernah menggunakan URL sebagai alamat penjemputan.
-    if (normalizeHttpUrl(cleaned)) continue;
-
-    return cleaned;
-  }
-
-  const noteKeys = [
-    'alamat jemput',
-    'alamat penjemputan',
-    'pickup address',
-    'pickup address mobile',
-    'alamat',
-  ];
-
-  for (const key of noteKeys) {
-    const value = notes[key];
-
-    if (value && !normalizeHttpUrl(value)) {
-      return value;
-    }
-  }
-
-  return '-';
-};
-
 const pickNum = (
   obj: Dict,
   keys: string[],
@@ -301,7 +261,6 @@ const buildDriverWaUrl = (
     `Rute: ${detail.origin} - ${detail.destination}`,
     `Jadwal: ${detail.departureSchedule}`,
     `Armada: ${detail.vehicleName} | ${detail.seatsText}`,
-    `Alamat Jemput: ${detail.pickupAddress}`,
     `Link Maps Jemput: ${detail.pickupUrl}`,
     `Link Maps Antar: ${detail.dropoffUrl}`,
   ].join('\n');
@@ -456,22 +415,6 @@ function mapBookingResponse(
     notes.hp || customerPhone
   );
 
-  // FIX 1:
-  // Alamat penjemputan tidak lagi mengambil field "address"
-  // karena field tersebut bisa berisi URL Google Maps.
-  const pickupAddress = pickAddress(
-    booking,
-    [
-      'pickup_address',
-      'pickupAddress',
-      'alamat_penjemputan',
-      'alamatPenjemputan',
-    ],
-    notes
-  );
-
-  // FIX 2:
-  // Link Google Maps dipisahkan dari alamat penjemputan.
   const pickupUrl = pickStr(
     booking,
     [
@@ -571,7 +514,6 @@ function mapBookingResponse(
     seatsText: seatsInfo.text,
     seatCount,
 
-    pickupAddress,
     pickupUrl,
     dropoffUrl,
 
@@ -945,17 +887,6 @@ export default function DetailBookingView({
                   </p>
                   <p className="font-semibold text-slate-800 mt-1">
                     {detail.seatsText}
-                  </p>
-                </div>
-
-                {/* Alamat Penjemputan */}
-                <div className="sm:col-span-2">
-                  <p className="text-slate-400 font-medium">
-                    Alamat Penjemputan
-                  </p>
-
-                  <p className="font-semibold text-slate-800 mt-1 break-words">
-                    {detail.pickupAddress}
                   </p>
                 </div>
 
