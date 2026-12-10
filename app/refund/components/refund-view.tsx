@@ -51,7 +51,7 @@ export default function RefundView() {
   const fetchRefunds = async () => {
     try {
       setLoading(true);
-      const res = await fetch('http://localhost:5001/api/refunds');
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/refunds`);
       const result = await res.json();
 
       if (result.success && Array.isArray(result.data)) {
@@ -125,7 +125,7 @@ export default function RefundView() {
   const handleUpdateStatus = async (id: string, newStatus: 'Selesai' | 'Ditolak') => {
     const backendStatus = newStatus === 'Selesai' ? 'approved' : 'rejected';
     try {
-      const res = await fetch(`http://localhost:5001/api/refunds/${id}`, {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/refunds/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: backendStatus }),

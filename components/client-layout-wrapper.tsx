@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { usePathname } from 'next/navigation';
 import Sidebar from './sidebar';
 import { Menu } from 'lucide-react';
+import '@/lib/auth-fetch';
 
 export default function ClientLayoutWrapper({
   children,

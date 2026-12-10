@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useState, useEffect } from 'react';
@@ -159,6 +160,11 @@ export default function Sidebar({
   const handleConfirmLogout = async () => {
     try {
       setIsLoggingOut(true);
+
+      // Hapus token dan data admin dari localStorage
+      localStorage.removeItem('admin_token');
+      localStorage.removeItem('admin_user');
+
       await signOut({ callbackUrl: '/login' });
     } catch (error) {
       console.error('Logout failed:', error);

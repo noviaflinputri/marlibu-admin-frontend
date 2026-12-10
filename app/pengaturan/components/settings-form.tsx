@@ -90,7 +90,7 @@ export default function SettingsForm() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch('http://localhost:5001/api/settings')
+    fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/settings`)
       .then((res) => res.json())
       .then((response) => {
         if (response.success && response.data) {
@@ -226,7 +226,7 @@ export default function SettingsForm() {
   };
 
   const saveSettingsPayload = async (extraPayload: Record<string, unknown>) => {
-    const response = await fetch(`http://localhost:5001/api/settings/${adminProfile.id}`, {
+    const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/settings/${adminProfile.id}`, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
@@ -386,7 +386,7 @@ export default function SettingsForm() {
         return;
       }
 
-      const response = await fetch('http://localhost:5001/api/auth/change-password', {
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/auth/change-password`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
