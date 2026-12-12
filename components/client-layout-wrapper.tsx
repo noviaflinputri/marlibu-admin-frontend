@@ -1,10 +1,11 @@
+
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import Sidebar from './sidebar';
 import { Menu } from 'lucide-react';
-import '@/lib/auth-fetch';
+import { syncAdminToken } from '@/lib/auth-fetch';
 
 export default function ClientLayoutWrapper({
   children,
@@ -16,13 +17,53 @@ export default function ClientLayoutWrapper({
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
+  const [tokenReady, setTokenReady] = useState(false);
 
-  // Jika di halaman Login, HANYA tampilkan halaman login (Tanpa Sidebar & Header)
+  // Sinkronisasi token sebelum halaman admin ditampilkan.
+  useEffect(() => {
+    if (isLoginPage) {
+      setTokenReady(true);
+      return;
+    }
+
+    let isMounted = true;
+
+    const prepareToken = async () => {
+      await syncAdminToken();
+
+      if (isMounted) {
+        setTokenReady(true);
+      }
+    };
+
+    prepareToken();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [isLoginPage]);
+
+  // Jika di halaman Login, tampilkan halaman login saja.
   if (isLoginPage) {
-    return <main className="w-full h-full overflow-y-auto bg-white">{children}</main>;
+    return (
+      <main className="w-full h-full overflow-y-auto bg-white">
+        {children}
+      </main>
+    );
   }
 
-  // Jika di halaman Admin/Dashboard, tampilkan dengan Sidebar & Header
+  // Tunggu sinkronisasi token selesai sebelum menampilkan halaman admin.
+  if (!tokenReady) {
+    return (
+      <main className="w-full h-full bg-white flex items-center justify-center">
+        <p className="text-sm text-gray-500">
+          Memuat halaman...
+        </p>
+      </main>
+    );
+  }
+
+  // Layout halaman Admin/Dashboard.
   return (
     <div className="flex w-full h-full overflow-hidden bg-white">
       <Sidebar
@@ -44,14 +85,20 @@ export default function ClientLayoutWrapper({
             <Menu className="w-6 h-6" />
           </button>
 
-          {/* Profil Admin Pojok Kanan (Non-Interaktif) */}
+          {/* Profil Admin Pojok Kanan */}
           <div className="flex items-center gap-2.5 select-none">
             <div className="w-8 h-8 rounded-full border border-gray-200 bg-transparent text-[#0A64BC] font-bold text-xs flex items-center justify-center shrink-0">
               AD
             </div>
+
             <div className="flex flex-col text-left">
-              <span className="text-xs font-bold text-gray-800 leading-tight">Admin</span>
-              <span className="text-[10px] text-gray-400 leading-tight">admin@marlibu.com</span>
+              <span className="text-xs font-bold text-gray-800 leading-tight">
+                Admin
+              </span>
+
+              <span className="text-[10px] text-gray-400 leading-tight">
+                admin@marlibu.com
+              </span>
             </div>
           </div>
         </header>
